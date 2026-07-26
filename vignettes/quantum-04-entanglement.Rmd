@@ -1,0 +1,272 @@
+---
+title: "04 - Registers, Correlations, and Entanglement"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{04 - Registers, Correlations, and Entanglement}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.8,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-03-phase-bloch.html) | [Next lesson](quantum-05-measurement.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## One register, not a bag of independent qubits
+
+Two classical bits have four possible configurations. Two qubits need four
+complex amplitudes, one for each computational basis state. In general, an
+\(n\)-qubit pure state has \(2^n\) amplitudes. This exponential growth is both
+the source of expressive quantum states and the reason statevector simulation
+eventually becomes expensive.
+
+By the end of this lesson you will be able to:
+
+- read qvivid's multi-qubit basis order without guessing;
+- distinguish a product state from an entangled state;
+- compute a reduced density matrix by tracing out other qubits; and
+- quantify bipartite entanglement with entropy.
+
+## Basis order in R and on the page
+
+qvivid's R API numbers qubits from one. Qubit 1 is the least-significant bit in
+the statevector, while displayed labels are written from the highest-numbered
+qubit down to qubit 1. Therefore X on qubit 1 of a two-qubit register produces
+\(|01\rangle\), not \(|10\rangle\).
+
+```{r basis-order}
+for (label in c("00", "01", "10", "11")) {
+  prepared <- simulate_quantum(
+    quantum_circuit(2),
+    initial_state = basis_state(label)
+  )
+  print(state_summary(prepared))
+}
+
+x_on_q1 <- quantum_circuit(2, name = "X on q1") |>
+  gate_x(1) |>
+  simulate_quantum()
+state_summary(x_on_q1)
+```
+
+R vector positions are one-based, but `state_data()$index` is deliberately
+zero-based: basis `00`, `01`, `10`, and `11` have indices 0, 1, 2, and 3.
+
+## Product states
+
+If a two-qubit state can be written as \(|a\rangle\otimes|b\rangle\), it is a
+product state. Knowing one qubit's state does not require information about the
+other.
+
+```{r product-state}
+product <- quantum_circuit(2, name = "Independent plus states") |>
+  gate_h(1) |>
+  gate_h(2) |>
+  simulate_quantum()
+
+state_summary(product, qubits = c(1, 2))
+entanglement_entropy(product, qubits = 1)
+```
+
+Both reduced qubits are pure and the entanglement entropy is zero.
+
+## A Bell state
+
+Apply H to qubit 1 and use it as the control of CX. The result is
+
+\[
+|\Phi^+\rangle=(|00\rangle+|11\rangle)/\sqrt{2}.
+\]
+
+```{r bell-state, fig.cap="Bell-state probabilities and phase. Only 00 and 11 have nonzero amplitude.", fig.alt="Two probability bars of equal height at basis states 00 and 11; the 01 and 10 bars are zero."}
+bell <- example_circuit("bell")
+bell_result <- simulate_quantum(bell, record = TRUE)
+
+state_summary(bell_result, qubits = c(1, 2))
+plot_state(bell_result, theme = "npj")
+```
+
+There is no single-qubit state for qubit 1 that predicts every joint
+experiment while remaining independent of qubit 2. The pair is in a pure
+state, but either qubit by itself is mixed.
+
+```{r bell-reduced}
+rho_q1 <- reduced_density_matrix(bell_result, qubits = 1)
+rho_q1
+sum(diag(rho_q1))
+entanglement_entropy(bell_result, qubits = 1)
+bloch_vector(bell_result, qubit = 1)
+```
+
+The reduced density matrix is the half-and-half diagonal matrix, its trace is
+one, and its entropy is one bit. The Bloch vector sits at the sphere center.
+That center describes the **selected qubit's reduced state**, not the complete
+Bell pair.
+
+## What partial trace means
+
+The complete pure-state density matrix is \(\rho=|\psi\rangle\langle\psi|\).
+To describe only a chosen subsystem, `reduced_density_matrix()` sums over a
+shared basis of everything not retained. This operation is the partial trace.
+
+For multiple retained qubits, the first qubit supplied is the most-significant
+bit of the returned local matrix. This is the same local convention used by
+`gate_unitary()`.
+
+```{r reduced-order}
+ghz <- example_circuit("ghz") |>
+  simulate_quantum()
+
+reduced_density_matrix(ghz, qubits = c(3, 1))
+entanglement_entropy(ghz, qubits = c(1, 2))
+```
+
+Tracing one qubit out of a three-qubit GHZ state leaves a mixture of all zeros
+and all ones on the retained pair. Its entropy across the two-versus-one
+partition is one bit.
+
+## The four Bell states
+
+The probabilities alone do not identify all Bell states. Relative signs matter.
+
+```{r bell-family}
+bell_family <- function(which) {
+  circuit <- example_circuit("bell")
+  switch(
+    which,
+    "Phi+" = circuit,
+    "Phi-" = gate_z(circuit, 1),
+    "Psi+" = gate_x(circuit, 1),
+    "Psi-" = circuit |> gate_x(1) |> gate_z(1)
+  )
+}
+
+family <- lapply(c("Phi+", "Phi-", "Psi+", "Psi-"), function(label) {
+  result <- simulate_quantum(bell_family(label))
+  data <- state_data(result, include_zero = FALSE)
+  data.frame(
+    state = label,
+    basis = data$basis,
+    real = round(data$real, 3),
+    probability = data$probability,
+    stringsAsFactors = FALSE
+  )
+})
+do.call(rbind, family)
+```
+
+**Common trap.** Seeing only `00` and `11` in sampled data demonstrates strong
+correlation, but correlation alone is not proof of entanglement. Phase-sensitive
+measurements in another basis, or a trusted state calculation such as the one
+above, supplies the missing evidence.
+
+## Close the evidence gap: measure in a second basis
+
+Computational-basis data cannot distinguish the Bell state from a classical
+50:50 mixture of `00` and `11`: both give the same two outcomes. To measure in
+the X basis, apply H to each qubit immediately before an ordinary
+computational-basis measurement. The Bell state's coherent branches remain
+correlated. A classical mixture loses that phase relationship and produces all
+four outcomes equally often.
+
+qvivid does not yet simulate mixed density matrices directly. The comparison
+below therefore computes the classical mixture honestly: simulate each pure
+component and average their probabilities. It does **not** pretend the mixture
+is a pure state.
+
+```{r second-basis-evidence}
+x_basis_readout <- quantum_circuit(2, name = "X-basis readout") |>
+  gate_h(1) |>
+  gate_h(2)
+
+bell_x <- example_circuit("bell") |>
+  gate_h(1) |>
+  gate_h(2) |>
+  simulate_quantum()
+
+mixture_components <- vapply(c("00", "11"), function(label) {
+  simulate_quantum(
+    x_basis_readout,
+    initial_state = basis_state(label)
+  )$probabilities
+}, numeric(4))
+
+basis_labels <- state_data(bell_x, include_zero = TRUE)$basis
+x_basis_probabilities <- rbind(
+  coherent_bell_state = bell_x$probabilities,
+  classical_00_11_mixture = rowMeans(mixture_components)
+)
+colnames(x_basis_probabilities) <- basis_labels
+x_basis_probabilities
+
+stopifnot(
+  max(abs(bell_x$probabilities - c(0.5, 0, 0, 0.5))) < 1e-12,
+  max(abs(rowMeans(mixture_components) - rep(0.25, 4))) < 1e-12
+)
+```
+
+This is the operational lesson: agreement in one basis can hide whether
+branches are coherently superposed or classically mixed. Measurements in an
+incompatible basis reveal the difference.
+
+## An entanglement sweep
+
+Start with \(R_y(\theta)|0\rangle\) on qubit 1 and use CX to correlate its
+computational-basis branches with qubit 2. Entanglement is zero at the ends and maximal at
+\(\theta=\pi/2\).
+
+```{r entropy-sweep, fig.cap="Entanglement entropy across a two-qubit rotation sweep.", fig.alt="A blue curve rises from zero entropy to one bit at theta over pi equals one half, then returns to zero."}
+angles <- seq(0, pi, length.out = 31)
+entropy <- vapply(angles, function(angle) {
+  result <- quantum_circuit(2) |>
+    gate_ry(1, angle) |>
+    gate_cx(1, 2) |>
+    simulate_quantum()
+  entanglement_entropy(result, qubits = 1)
+}, numeric(1))
+
+plot(
+  angles / pi,
+  entropy,
+  type = "o",
+  pch = 19,
+  col = "#0072B2",
+  ylim = c(0, 1),
+  xlab = expression(theta / pi),
+  ylab = "Entanglement entropy (bits)",
+  main = "Entanglement is created continuously"
+)
+abline(h = 1, lty = 3, col = "#666666")
+stopifnot(abs(max(entropy) - 1) < 1e-12)
+```
+
+## Checkpoint
+
+Prepare all four Bell states, verify that each is normalized, and show that
+qubit 1 has one bit of entanglement entropy in every case.
+
+### Solution — check only after you try
+
+```{r checkpoint-solution}
+for (label in c("Phi+", "Phi-", "Psi+", "Psi-")) {
+  result <- simulate_quantum(bell_family(label))
+  stopifnot(abs(sum(Mod(result$state)^2) - 1) < 1e-12)
+  stopifnot(abs(entanglement_entropy(result, qubits = 1) - 1) < 1e-12)
+}
+```
+
+Entanglement is a property of the joint amplitudes, not a hidden signal between
+particles. In the next lesson, we separate exact probabilities from the finite
+data produced by measurement shots.

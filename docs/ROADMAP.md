@@ -27,6 +27,8 @@ performance, or maintenance work needs priority.
   export.
 - [x] A documented initial API contract, executable getting-started vignette,
   package manual, release notes, and MIT license.
+- [x] An executable novice-to-advanced pure-state course with lesson discovery,
+  canonical examples, subsystem analysis, exercises, and research capstones.
 - [x] Cross-platform package checks with native compilation on current and
   minimum-supported R versions.
 
@@ -52,6 +54,8 @@ performance, or maintenance work needs priority.
 - Add pixel-reference visual tests after cross-platform device tolerances are
   established.
 - Publish a package website from the installed documentation and gallery.
+- Maintain the installed course as executable package documentation and keep
+  its examples deterministic, offline, and bounded to small circuits.
 
 ## 0.2 - circuit execution and observables
 
@@ -67,7 +71,9 @@ performance, or maintenance work needs priority.
 
 ## 0.3 - quantum information and noise
 
-- Density matrices, partial trace, entropy, fidelity, and concurrence.
+- General density-matrix states, mixed-state fidelity, concurrence, and
+  multi-subsystem quantum-information measures. Pure-state reduced density
+  matrices and bipartite entropy are available in the initial series.
 - Kraus channels and configurable device-style noise models.
 - Bloch views for mixed states and noisy trajectories.
 - Density-matrix magnitude and phase views.

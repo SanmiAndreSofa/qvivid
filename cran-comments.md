@@ -1,3 +1,9 @@
+## Development status
+
+The current working tree is version 0.1.0.9000 and is not a submission
+archive. The results below describe the previously submitted 0.1.0 archive;
+they must be regenerated for the exact archive used by the next release.
+
 ## Test environments
 
 * GitHub Actions, Ubuntu 24.04.4 LTS, R Under development (unstable)
