@@ -1,0 +1,344 @@
+---
+title: "Quantum Computing with qvivid 01: The First Qubit"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Quantum Computing with qvivid 01: The First Qubit}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous: course orientation](quantum-course.html) | [Next lesson](quantum-02-gates-circuits.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+This lesson starts with two familiar symbols, 0 and 1, and changes what the
+numbers attached to them mean. By the end, you will be able to prepare a
+one-qubit state, convert amplitudes into exact measurement probabilities, and
+explain why a finite set of sampled outcomes does not exactly equal the
+underlying state.
+
+## Learning objectives
+
+After completing the lesson, you should be able to:
+
+- distinguish a classical bit from a qubit state;
+- read a two-entry complex statevector;
+- test whether a statevector is normalized;
+- apply the Born rule to obtain exact probabilities;
+- use X and H to create two very different one-qubit states;
+- distinguish an exact simulated state from terminal shot counts.
+
+No quantum background is required. The only R notation used without pause is
+`<-` for assignment, `c()` for combining values, and `|>` for passing a
+circuit to its next gate.
+
+## A bit chooses one label
+
+A classical bit has one value at a time: 0 or 1. We can store either value in
+R, copy it, and inspect it directly.
+
+```{r classical-bit}
+classical_bit <- 0L
+classical_bit
+```
+
+A qubit state is represented differently. Relative to the computational
+basis, it has one complex amplitude for \(|0\rangle\) and one for
+\(|1\rangle\). qvivid's `basis_state()` turns a displayed binary label into a
+normalized complex vector.
+
+```{r basis-states}
+zero <- basis_state("0")
+one <- basis_state("1")
+
+zero
+one
+
+stopifnot(
+  identical(zero, c(1 + 0i, 0 + 0i)),
+  identical(one, c(0 + 0i, 1 + 0i))
+)
+```
+
+These are not probability vectors. They are amplitude vectors. The difference
+becomes visible as soon as amplitudes are complex or negative.
+
+## A qubit state is a vector of amplitudes
+
+A general one-qubit pure state is
+
+\[
+|\psi\rangle = \alpha|0\rangle + \beta|1\rangle.
+\]
+
+The two amplitudes \(\alpha\) and \(\beta\) can be real, negative, or complex.
+In R, `1i` is the imaginary unit. Here is a state with a 75% eventual chance
+of outcome 0 and a 25% chance of outcome 1, with a nonzero phase attached to
+the second amplitude:
+
+```{r complex-state}
+psi <- c(
+  sqrt(0.75) + 0i,
+  sqrt(0.25) * exp(1i * pi / 3)
+)
+
+state_summary(psi)
+```
+
+`state_summary()` reports the dimension, norm, populated basis states,
+amplitudes, probabilities, and phases. It is a compact inspection tool, not a
+different simulation.
+
+## Normalization
+
+A valid pure state has total squared magnitude one:
+
+\[
+|\alpha|^2 + |\beta|^2 = 1.
+\]
+
+R's `Mod()` gives the magnitude of a real or complex number. Squaring it and
+summing over the state checks normalization.
+
+```{r normalization}
+psi_norm <- sum(Mod(psi)^2)
+psi_norm
+
+stopifnot(abs(psi_norm - 1) < 1e-12)
+```
+
+Multiplying every amplitude by the same ordinary number generally breaks this
+condition. A simulator should not silently treat an unnormalized input as a
+physical state; qvivid validates a custom initial state before evolving it.
+
+## The Born rule
+
+When the qubit is measured in the computational basis, the probability of an
+outcome is the squared magnitude of its amplitude:
+
+\[
+P(0)=|\alpha|^2.
+\]
+
+For our state, the corresponding R calculation is direct.
+
+The expression `exact_probabilities[["0"]]` retrieves one element by its name.
+Double brackets `[[...]]` extract one value from a vector or list; single
+brackets `[...]` select a subset and keep its surrounding structure. You will
+see both forms throughout the course.
+
+```{r born-rule}
+exact_probabilities <- Mod(psi)^2
+names(exact_probabilities) <- c("0", "1")
+exact_probabilities
+
+stopifnot(
+  abs(exact_probabilities[["0"]] - 0.75) < 1e-12,
+  abs(exact_probabilities[["1"]] - 0.25) < 1e-12
+)
+```
+
+The phase of the second amplitude did not change these two probabilities.
+That does not make phase irrelevant: later gates can turn relative phase into
+a probability difference through interference.
+
+## First experiment: X flips the basis state
+
+Every qvivid circuit begins with a number of qubits. Unless another normalized
+`initial_state` is supplied, simulation begins in the all-zero state. The X
+gate exchanges the amplitudes of \(|0\rangle\) and \(|1\rangle\).
+
+```{r x-experiment}
+x_circuit <- quantum_circuit(1, name = "X turns zero into one") |>
+  gate_x(1)
+
+x_result <- simulate_quantum(
+  x_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(x_result, qubits = 1)
+
+stopifnot(
+  max(Mod(x_result$state - one)) < 1e-12,
+  abs(sum(x_result$probabilities) - 1) < 1e-12
+)
+```
+
+```{r x-figure, fig.cap="Execution of a one-qubit X circuit. The highlighted circuit step is paired with an exact final-state plot whose only nonzero probability is at ket one.", fig.alt="A circuit panel with one X gate on qubit 1 above a state panel with a zero-height ket-zero bar and a full-height ket-one bar."}
+plot_execution(
+  x_result,
+  theme = "npj",
+  main = "A deterministic quantum flip",
+  subtitle = "X moves all amplitude from ket zero to ket one"
+)
+```
+
+The figure can be read without color: bar height alone says the final outcome
+is 1 with probability one. Fill color carries phase information that will
+become useful in the interference lesson.
+
+## Second experiment: H creates equal amplitudes
+
+The Hadamard gate, written H, transforms \(|0\rangle\) into the state usually
+called \(|+\rangle\):
+
+\[
+|+\rangle = \frac{|0\rangle+|1\rangle}{\sqrt{2}}.
+\]
+
+Build the circuit first without measurement so we can inspect its exact state.
+
+```{r h-exact}
+h_circuit <- example_circuit("hadamard")
+h_exact <- simulate_quantum(
+  h_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(h_exact, qubits = 1)
+
+stopifnot(
+  max(abs(h_exact$probabilities - c(0.5, 0.5))) < 1e-12,
+  abs(sum(Mod(h_exact$state)^2) - 1) < 1e-12
+)
+```
+
+```{r h-figure, fig.cap="Exact state after a Hadamard gate. Ket zero and ket one have equal probability bars, corresponding to amplitudes one over square root two.", fig.alt="Two probability bars of equal height at one half, labelled ket zero and ket one, beneath a one-qubit H circuit."}
+plot_execution(
+  h_exact,
+  theme = "npj",
+  main = "Equal probability, coherent state",
+  subtitle = "Hadamard prepares the plus state"
+)
+```
+
+The exact state contains both amplitudes. It has not secretly selected one
+outcome. In Lesson 03, another Hadamard will recombine these amplitudes and
+make their phase relationship observable.
+
+## Exact probabilities and sampled outcomes
+
+Now add an explicit terminal measurement and request 2,000 shots. Each shot is
+sampled from the final exact probabilities. The seed makes this particular
+finite sample reproducible.
+
+A simulation result is a named R list. The `$` operator selects a named
+component: `h_sampled$probabilities` is the exact probability vector,
+`h_sampled$counts` is the sampled count table, and `h_sampled$shots` is the
+requested shot count. Inside the count table, square brackets select the row
+whose `basis` value is `"0"` rather than assuming a row position.
+
+```{r h-sampling}
+h_measured <- h_circuit |>
+  measure_all()
+
+h_sampled <- simulate_quantum(
+  h_measured,
+  shots = 2000,
+  seed = 20260726,
+  backend = "reference"
+)
+
+h_sampled$probabilities
+h_sampled$counts
+
+count_zero <- h_sampled$counts$count[h_sampled$counts$basis == "0"]
+sample_zero <- count_zero / h_sampled$shots
+sample_zero
+
+stopifnot(abs(sample_zero - 0.5) < 0.06)
+```
+
+The exact probability remains 0.5 for each outcome. The sampled proportion is
+usually close to 0.5, not exactly 0.5. Repeating the simulation without fixing
+the seed can produce different counts while leaving the exact state unchanged.
+Measurement in the current qvivid simulator is terminal sampling: it does not
+collapse one trajectory and then continue with conditional gates.
+
+## Common traps
+
+- A qubit is not best understood as a classical coin whose face is merely
+  hidden. Its complex amplitudes can interfere before measurement.
+- An amplitude of `0.5` means probability `0.25`, not probability `0.5`.
+- Equal probabilities do not imply equal states; relative phases may differ.
+- A finite shot table is data sampled from the state, not the statevector
+  itself.
+- Zero-count outcomes may be absent from a count table. Select rows by their
+  `basis` value rather than assuming a fixed row order.
+- `basis_state("1")` returns a statevector. It does not add a gate or perform a
+  measurement.
+
+## Checkpoint
+
+Predict the final exact state and measurement probabilities of this circuit
+before running the solution:
+
+```r
+quantum_circuit(1) |>
+  gate_h(1) |>
+  gate_h(1)
+```
+
+Then answer two questions:
+
+1. Why do two Hadamard gates not produce another random-looking result?
+2. If 100 terminal shots are requested, must all 100 outcomes be zero?
+
+## Checkpoint solution
+
+H is its own inverse, so the second gate recombines the two amplitudes into
+\(|0\rangle\). The exact probability of zero is one. Consequently, ideal
+terminal sampling returns zero on every shot.
+
+```{r checkpoint-solution}
+round_trip <- quantum_circuit(1, name = "Hadamard round trip") |>
+  gate_h(1) |>
+  gate_h(1) |>
+  measure_all()
+
+round_trip_result <- simulate_quantum(
+  round_trip,
+  shots = 100,
+  seed = 17,
+  backend = "reference"
+)
+
+state_summary(round_trip_result)
+round_trip_result$counts
+
+stopifnot(
+  max(Mod(round_trip_result$state - zero)) < 1e-12,
+  identical(round_trip_result$counts$basis, "0"),
+  identical(round_trip_result$counts$count, 100L)
+)
+```
+
+The word "ideal" matters. This is an exact pure-state simulation without a
+noise model or hardware imperfections.
+
+## Try one remix
+
+Replace the first H in the checkpoint with X, leaving the final H. Predict the
+two amplitudes, including their signs, before inspecting `state_summary()`.
+The next lesson develops the gate-matrix method that makes this calculation
+systematic.
+
+For additional practice, use TODO 1A and 1B in the installed lab scaffold
+before opening the corresponding solution. The [course practice section](quantum-course.html#offline-practice-labs)
+shows the exact `system.file()` commands.

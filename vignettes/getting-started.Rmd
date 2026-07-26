@@ -27,6 +27,12 @@ one R workflow. The simulation core does not require Python. This vignette
 introduces the workflow with a Bell state and documents the data structures
 that remain stable in qvivid 0.1.x.
 
+If you are learning quantum computing rather than looking for a compact API
+reference, begin with `quantum_lessons()` and the **Quantum Computing with
+qvivid** course vignette. Its lessons start with amplitudes and the first qubit
+before introducing gates, phase, entanglement, measurement, algorithms, and
+simulator validation.
+
 ```{r attach}
 library(qvivid)
 ```
@@ -69,10 +75,11 @@ mapping from each available qubit to the matching classical bit.
 Statevector memory grows exponentially with the number of qubits. Recorded
 trajectories retain an additional state for every unitary operation; terminal
 measurement frames reuse the preceding state. Before allocating the state,
-qvivid estimates peak memory and compares it with
+qvivid computes a modeled component footprint and compares it with
 `memory_limit_gib` (2 GiB by default, configurable with the
-`qvivid.memory_limit_gib` option). Raise that guard only after confirming that
-the machine has enough memory; use `record = FALSE` for large circuits.
+`qvivid.memory_limit_gib` option). This pre-allocation heuristic is not a
+calibrated upper bound on resident memory. Raise the guard only after confirming
+that the machine has enough memory; use `record = FALSE` for large circuits.
 
 ## Qubit and basis ordering
 

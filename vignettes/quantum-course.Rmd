@@ -1,0 +1,419 @@
+---
+title: "Quantum Computing with qvivid: From the First Qubit to Simulation Research"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Quantum Computing with qvivid: From the First Qubit to Simulation Research}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+```{r attach}
+library(qvivid)
+```
+
+Welcome. This course begins before the first qubit: no quantum-physics
+background is assumed, and the R notation is introduced as it is needed. The
+goal is not to bury a strange subject under vocabulary. We will make a
+prediction, run a small experiment, inspect the exact state, and use a figure
+to decide whether the prediction survived contact with the mathematics.
+
+The full course title is deliberately ambitious about the journey and careful
+about the destination. Completing it should make you a capable user of
+gate-based quantum simulation who can read circuits, reason about amplitudes,
+test small algorithms, and design reproducible simulation studies. Expertise
+in the whole field also requires topics outside this package, including
+complexity theory, hardware control, fault tolerance, and sustained research
+practice.
+
+## What qvivid simulates
+
+qvivid follows the exact complex statevector of a small, gate-based quantum
+circuit. A statevector records an amplitude for every computational-basis
+state. The package can then sample terminal measurements from the final exact
+probabilities. This distinction between an exact simulated state and a finite
+set of sampled outcomes will matter throughout the course.
+
+The current teaching scope is intentionally defined:
+
+- pure-state circuit simulation with one- and two-qubit unitary gates;
+- terminal measurement sampling after unitary evolution;
+- exact state, trajectory, reduced-qubit, circuit, and Bloch inspection;
+- native and readable reference statevector backends;
+- static figures, publication export, and optional GIF animation.
+
+The course does not present qvivid as quantum hardware. It does not use a noise
+model, perform mid-circuit collapse and conditional feedback, or submit jobs to
+a remote processor. Where those subjects become relevant, the lesson states
+the boundary directly.
+
+## The learning path
+
+`quantum_lessons()` is the package's course catalogue. It is ordinary data, so
+you can print, filter, or save your own study notes around it. Calling it with
+its defaults does not open a browser or change any files.
+
+```{r course-catalogue}
+course <- quantum_lessons()
+knitr::kable(
+  course[, c("order", "level", "title", "minutes", "prerequisites")],
+  col.names = c("Order", "Level", "Lesson", "Minutes", "Prerequisite"),
+  caption = "The installed qvivid learning path. An empty prerequisite marks the course landing page."
+)
+
+stopifnot(
+  inherits(course, "qv_lesson_catalog"),
+  identical(course$order, 0:8),
+  identical(course$id[[1L]], "quantum-course")
+)
+```
+
+The sequence is cumulative. Lessons 01 and 02 establish states, amplitudes,
+gates, and circuits. Later lessons use phase and Bloch geometry, entanglement,
+measurement statistics, algorithms, simulator validation, and capstone
+projects. If a lesson lists a prerequisite, complete that prerequisite or be
+comfortable with its learning objectives before continuing.
+
+## A thirty-second preview
+
+Here is a complete one-qubit experiment. `example_circuit("hadamard")` returns
+a circuit containing one Hadamard gate. The simulator starts in
+\(|0\rangle\), applies the gate, and retains the state after each operation so
+that the execution can be inspected.
+
+```{r preview-code}
+preview_circuit <- example_circuit("hadamard")
+preview_result <- simulate_quantum(
+  preview_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(preview_result, qubits = 1)
+```
+
+```{r preview-figure, fig.cap="A first qvivid execution view. The upper panel contains one Hadamard gate on qubit 1; the lower panel shows equal final probabilities for the zero and one basis states.", fig.alt="A one-qubit circuit with a single H gate above two probability bars of equal height, labelled ket zero and ket one."}
+plot_execution(
+  preview_result,
+  theme = "npj",
+  main = "Preview: one gate, two possible outcomes",
+  subtitle = "Exact probabilities after a Hadamard gate"
+)
+```
+
+The two bars have equal height, but this state is not merely a classical coin
+that has secretly chosen an answer. Its two complex amplitudes can later
+interfere. Lesson 01 builds the probability rule; Lesson 02 explains what the
+gate did.
+
+## A glimpse of the road ahead
+
+Later lessons move from one qubit to relationships between qubits. The Bell
+circuit is a compact preview. Do not worry about deriving it yet: the purpose
+of this chunk is to show that advanced quantities will remain inspectable R
+objects rather than hidden labels.
+
+```{r advanced-preview}
+bell_preview <- simulate_quantum(
+  example_circuit("bell"),
+  backend = "reference"
+)
+
+bell_qubit_1 <- reduced_density_matrix(bell_preview, qubits = 1)
+bell_entropy <- entanglement_entropy(bell_preview, qubits = 1)
+
+bell_qubit_1
+bell_entropy
+
+stopifnot(
+  max(Mod(bell_qubit_1 - diag(as.complex(0.5), 2))) < 1e-12,
+  abs(bell_entropy - 1) < 1e-12
+)
+```
+
+The reduced matrix says that qubit 1 alone has equal basis probabilities and
+no remaining local coherence. The entropy is one bit. Lesson 04 explains why
+this is evidence about a pure two-qubit state's entanglement, rather than a
+claim that the full Bell state is an ordinary random mixture.
+
+## An honest R survival ramp
+
+No previous R experience is assumed, but later lessons will be much easier if
+the following patterns look familiar. This is a reference, not a test. Return
+to it whenever a line of R distracts from the quantum idea.
+
+### Names, vectors, functions, and pipes
+
+```{r r-orientation}
+# `<-` gives a result a name.
+angles <- c(0, pi / 2, pi)
+
+# `c()` combines values, and `1i` is R's imaginary unit.
+amplitudes <- c(1 + 0i, 0 + 0i)
+
+# A function call places inputs inside parentheses.
+zero <- basis_state("0")
+
+# The base pipe `|>` sends the result on the left into the next function.
+flip <- quantum_circuit(1) |>
+  gate_x(1)
+
+stopifnot(
+  length(angles) == 3L,
+  identical(amplitudes, zero),
+  inherits(flip, "qv_circuit")
+)
+```
+
+A line beginning with `#` is a comment for the human reader. Output shown
+after `#>` is produced by the code. You do not need to memorize syntax before
+continuing; use it, change one thing, and run it again.
+
+### Extracting one value or a subset
+
+Many qvivid results are named lists. `$` selects a component by a name written
+directly in the code. Double brackets `[[...]]` extract one value using a name
+or position. Single brackets `[...]` select a subset while retaining its
+container.
+
+```{r r-extraction}
+record <- list(
+  label = "plus",
+  probabilities = c(zero = 0.5, one = 0.5)
+)
+
+record$probabilities
+record[["label"]]
+record$probabilities[["zero"]]
+record$probabilities[c("zero", "one")]
+
+stopifnot(
+  identical(record[["label"]], "plus"),
+  identical(record$probabilities[["zero"]], 0.5)
+)
+```
+
+Lesson 01 points these operators out again when they first touch a simulation
+result.
+
+### Repeating an experiment
+
+A `for` loop performs a block once for each supplied value. An apply helper
+expresses the same repeated calculation more compactly. `function(angle) ...`
+below is an anonymous function: it is created for this calculation and does
+not need a permanent name. `vapply()` requires each run to return the declared
+type and length; `lapply()` returns a list when results may have richer shapes.
+
+```{r r-repetition}
+angles <- c(0, pi / 2, pi)
+
+squared_by_loop <- numeric(length(angles))
+for (index in seq_along(angles)) {
+  squared_by_loop[[index]] <- angles[[index]]^2
+}
+
+squared_by_apply <- vapply(
+  angles,
+  function(angle) angle^2,
+  numeric(1)
+)
+
+angle_labels <- lapply(
+  angles,
+  function(angle) paste(round(angle / pi, 2), "times pi")
+)
+
+squared_by_loop
+angle_labels
+stopifnot(max(abs(squared_by_loop - squared_by_apply)) < 1e-12)
+```
+
+The explicit loop is often clearest while learning. Later parameter sweeps use
+`vapply()` when a fixed numeric answer is expected and `lapply()` when each run
+returns a table or structured object.
+
+### Matrices and complex numbers
+
+R creates matrices with `matrix()` or helpers such as `diag()`. `%*%` is matrix
+multiplication, `t()` transposes, and `Conj()` takes the complex conjugate.
+Lesson 02 develops the quantum meaning; this chunk only establishes the R
+notation.
+
+```{r r-matrices}
+identity <- diag(as.complex(1), 2)
+zero_column <- matrix(basis_state("0"), ncol = 1)
+
+identity %*% zero_column
+Conj(t(identity)) %*% identity
+
+stopifnot(max(Mod(identity %*% zero_column - zero_column)) < 1e-12)
+```
+
+### Random draws and seeds
+
+R's random-number generator can draw a finite sample. `set.seed()` makes the
+specific pseudorandom sequence reproducible; it does not change the underlying
+probability model or become a physical property of a qubit.
+
+```{r r-randomness}
+set.seed(2026)
+first_draw <- sample(c("0", "1"), size = 8, replace = TRUE)
+
+set.seed(2026)
+repeated_draw <- sample(c("0", "1"), size = 8, replace = TRUE)
+
+first_draw
+stopifnot(identical(first_draw, repeated_draw))
+```
+
+Finally, `stopifnot(condition)` is an executable claim. It remains quiet when
+the condition is true and stops immediately when it is false. The course uses
+these checks to keep explanations and calculations tied together.
+
+## How to study each lesson
+
+Use a five-step loop:
+
+1. **Predict.** Write down what you expect before running the circuit.
+2. **Run.** Execute the small R chunk exactly as printed.
+3. **Inspect.** Read the state summary or data before looking at the figure.
+4. **Explain.** Say which amplitudes, probabilities, or phases changed.
+5. **Remix.** Change one gate, angle, qubit, or shot count and predict again.
+
+The checkpoints include solutions, but the useful work happens before the
+solution section or solution file is consulted. Pause at each prompt and write
+down a prediction first. Exact claims are accompanied by executable numerical
+checks. Sampling exercises instead use tolerances or uncertainty because a
+finite random sample should not be forced to equal its theoretical probability.
+
+## Notation and qvivid conventions
+
+The symbol \(|0\rangle\), read "ket zero," denotes the column vector with
+amplitudes one and zero:
+
+\[
+|0\rangle = \begin{bmatrix}1 \\ 0\end{bmatrix}.
+\]
+
+For one qubit, a general pure state is written one idea at a time as
+
+\[
+|\psi\rangle = \alpha|0\rangle + \beta|1\rangle.
+\]
+
+The amplitudes \(\alpha\) and \(\beta\) may be complex. Their squared
+magnitudes must sum to one. The next lesson derives the corresponding
+measurement probabilities through executable examples.
+
+qvivid conventions used in every lesson are:
+
+- R-facing qubit and classical-bit indices begin at one.
+- Internally, qubit 1 is the least-significant statevector bit.
+- Displayed basis labels run from the highest-numbered qubit down to qubit 1.
+- Circuit pipes read chronologically from top to bottom.
+- Rotation angles are in radians.
+- Bar height in a state plot is probability; fill represents complex phase.
+- An explicit seed makes terminal shot sampling reproducible.
+
+For example, X on qubit 1 of a two-qubit register prepares displayed state
+\(|01\rangle\), not \(|10\rangle\). Lesson 04 returns to this ordering slowly
+and visually before using entangled registers.
+
+## Open and run the lessons
+
+After installing qvivid, list its installed vignettes with:
+
+```{r open-lessons, eval=FALSE}
+browseVignettes("qvivid")
+
+# Open one selected lesson through the course catalogue.
+quantum_lessons("quantum-01-first-qubit", open = TRUE)
+```
+
+The `open = TRUE` form is deliberately restricted to one selected lesson. To
+inspect metadata without opening anything, leave `open` at its default:
+
+```{r select-lesson}
+quantum_lessons("quantum-01-first-qubit")
+```
+
+You can run code chunks individually in RStudio or another R Markdown editor,
+or copy them into an R console. All required course calculations run locally.
+Optional animation lessons explain their additional package requirement when
+they are reached.
+
+## Offline practice labs
+
+The installed package includes one runnable scaffold containing TODO prompts
+for Lessons 01–08 and a separate reference-solution file. Discover their paths
+without assuming any working directory:
+
+```{r discover-practice-files}
+tutorial_dir <- system.file("tutorials", package = "qvivid")
+lab_file <- file.path(tutorial_dir, "qvivid-course-labs.R")
+solution_file <- file.path(tutorial_dir, "qvivid-course-solutions.R")
+
+data.frame(
+  purpose = c("practice scaffold", "reference solutions"),
+  file = basename(c(lab_file, solution_file)),
+  stringsAsFactors = FALSE
+)
+stopifnot(
+  nzchar(tutorial_dir),
+  file.exists(lab_file),
+  file.exists(solution_file)
+)
+```
+
+Run the scaffold first. Every TODO begins with valid code, so the complete file
+runs before you change one experiment at a time.
+
+```{r run-practice-files, eval=FALSE}
+source(lab_file)
+```
+
+Only after attempting the prompts, load the reference answers into a separate
+environment. This keeps solution objects out of your ordinary workspace and
+makes the choice to consult them explicit.
+
+```{r run-solution-file, eval=FALSE}
+solution_env <- new.env(parent = globalenv())
+sys.source(solution_file, envir = solution_env)
+```
+
+If you want to edit the scaffold, copy it into a project you control rather
+than changing the installed package copy:
+
+```{r copy-practice-file, eval=FALSE}
+file.copy(
+  lab_file,
+  file.path(getwd(), "qvivid-course-labs.R"),
+  overwrite = FALSE
+)
+```
+
+The installed `tutorials/README.md`, located with
+`system.file("tutorials", "README.md", package = "qvivid")`, contains the same
+workflow in a compact reference form.
+
+## Before Lesson 01
+
+You are ready if you can run the following and see two amplitudes:
+
+```{r ready-check}
+ready <- basis_state("0")
+state_summary(ready)
+```
+
+No physics intuition is required yet. The next lesson builds it from this
+two-number vector.

@@ -1,0 +1,214 @@
+---
+title: "05 - Measurement, Shots, and Evidence"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{05 - Measurement, Shots, and Evidence}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-04-entanglement.html) | [Next lesson](quantum-06-algorithms.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## Exact state, finite evidence
+
+A statevector simulator can calculate exact amplitudes and probabilities. A
+physical experiment gives a finite collection of outcomes. qvivid keeps these
+two objects separate: `result$probabilities` is exact for the simulated state,
+while `result$counts` is a random sample produced by the requested number of
+shots.
+
+By the end of this lesson you will be able to:
+
+- apply the Born rule to amplitudes;
+- distinguish exact probabilities from shot frequencies;
+- reason about sampling uncertainty and reproducible seeds; and
+- map selected qubits into classical bits without reversing labels.
+
+## A quantum coin
+
+H prepares \((|0\rangle+|1\rangle)/\sqrt{2}\). Squaring the magnitudes gives
+one-half for each outcome.
+
+```{r quantum-coin}
+coin <- example_circuit("hadamard") |>
+  measure_all()
+
+coin_result <- simulate_quantum(coin, shots = 1000, seed = 2026)
+state_data(coin_result)
+coin_result$counts
+```
+
+The counts will usually not be exactly 500 and 500. That is sampling variation,
+not a simulator error and not a change in the exact quantum state.
+
+## The Born rule
+
+For an amplitude \(a_j\) on basis state \(|j\rangle\), the computational-basis
+measurement probability is
+
+\[
+P(j)=|a_j|^2.
+\]
+
+Complex phase disappears from this single probability, but it can affect a
+later probability after interference. This is why qvivid's state tables retain
+both amplitude components and probability.
+
+```{r born-rule}
+prepared <- c(sqrt(0.8), exp(1i * pi / 3) * sqrt(0.2))
+custom <- simulate_quantum(
+  quantum_circuit(1),
+  initial_state = prepared
+)
+
+state_data(custom)
+stopifnot(max(abs(custom$probabilities - c(0.8, 0.2))) < 1e-12)
+```
+
+## What more shots buy
+
+For a two-outcome experiment with true probability \(p\), the standard error
+of the observed proportion is approximately
+\(\sqrt{p(1-p)/N}\), where \(N\) is the shot count. At \(p=1/2\), multiplying
+the shots by 100 shrinks this typical error by a factor of 10.
+
+```{r shot-sweep, fig.cap="Observed one-frequency for increasing shot counts; the dashed line is the exact probability.", fig.alt="Three blue points near one half at 100, 1000, and 10000 shots, with a dashed orange horizontal line at the exact probability one half."}
+observed_probability <- function(result, basis) {
+  row <- match(basis, result$counts$basis)
+  if (is.na(row)) 0 else result$counts$probability[[row]]
+}
+
+shot_grid <- c(100L, 1000L, 10000L)
+observed <- vapply(seq_along(shot_grid), function(index) {
+  result <- simulate_quantum(
+    coin,
+    shots = shot_grid[[index]],
+    seed = 700L + index
+  )
+  observed_probability(result, "1")
+}, numeric(1))
+
+sampling_table <- data.frame(
+  shots = shot_grid,
+  observed_one = observed,
+  standard_error = sqrt(0.25 / shot_grid)
+)
+sampling_table
+
+plot(
+  shot_grid,
+  observed,
+  log = "x",
+  ylim = c(0.4, 0.6),
+  pch = 19,
+  col = "#0072B2",
+  xlab = "Shots (log scale)",
+  ylab = "Observed proportion of 1",
+  main = "More shots reduce sampling noise"
+)
+abline(h = 0.5, lty = 2, col = "#D55E00", lwd = 2)
+```
+
+One run need not improve monotonically as shots increase. The standard error
+describes variation across repeated experiments, not a guarantee for every
+individual sample.
+
+## Seeds reproduce samples, not physics
+
+qvivid uses R's random-number generator for terminal sampling. The same circuit,
+shot count, and seed reproduce the same count table.
+
+```{r reproducible-seed}
+first <- simulate_quantum(coin, shots = 64, seed = 19)
+second <- simulate_quantum(coin, shots = 64, seed = 19)
+third <- simulate_quantum(coin, shots = 64, seed = 20)
+
+identical(first$counts, second$counts)
+identical(first$counts, third$counts)
+```
+
+The seed is metadata for reproducible computation. It is not a property of the
+qubit or of a physical device.
+
+## Classical-bit mapping
+
+`measure()` can map selected qubits into selected classical bits. Qubit and
+classical-bit indices are one-based in R. Count labels are written from the
+highest classical bit down to classical bit 1.
+
+```{r measurement-map}
+mapped <- quantum_circuit(3, n_clbits = 4, name = "Mapped readout") |>
+  gate_x(1) |>
+  gate_x(3) |>
+  measure(qubits = c(3, 1), clbits = c(1, 4)) |>
+  simulate_quantum(shots = 16, seed = 4)
+
+mapped$counts
+```
+
+The deterministic output is `1001`: qubit 1 supplies classical bit 4, qubit 3
+supplies classical bit 1, and the unmeasured classical bits remain zero.
+
+## qvivid's measurement boundary
+
+qvivid 0.1.x supports **terminal measurement**. It samples the final exact
+state; it does not collapse one shot and then continue the circuit. There is no
+mid-circuit reset, classical condition, or hardware readout model yet. This
+boundary makes current simulations transparent and reproducible, but protocols
+that require measurement followed by feed-forward must be described as future
+capabilities or reformulated with deferred measurement when mathematically
+valid.
+
+Count tables include outcomes that were actually observed. With few shots, a
+possible low-probability outcome can be absent. Never assume every basis label
+will appear, and never use row position as the basis identity.
+
+## Checkpoint
+
+Run a Bell experiment with 2,000 shots. Verify the only possible labels,
+calculate the standard error expected at probability one-half, and report how
+many standard errors the observed frequency of `11` lies from one-half.
+
+### Solution — check only after you try
+
+```{r checkpoint-solution}
+bell_measured <- example_circuit("bell") |>
+  measure_all() |>
+  simulate_quantum(shots = 2000, seed = 42)
+
+stopifnot(setequal(bell_measured$counts$basis, c("00", "11")))
+p11 <- observed_probability(bell_measured, "11")
+standard_error <- sqrt(0.5 * (1 - 0.5) / bell_measured$shots)
+z_score <- (p11 - 0.5) / standard_error
+stopifnot(abs(z_score) < 3)
+
+c(
+  exact = bell_measured$probabilities[[4L]],
+  observed = p11,
+  standard_error = standard_error,
+  z_score = z_score
+)
+```
+
+The three-standard-error check is tied to the sampling model. It is not a claim
+that every random run must pass: under the model, unusually distant samples can
+still occur. The fixed seed makes this teaching example reproducible.
+
+You can now tell the difference between a property of the state, a property of
+the measurement mapping, and a fluctuation in finite data. The next lesson uses
+interference and entanglement as computational tools.

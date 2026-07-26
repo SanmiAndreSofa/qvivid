@@ -1,0 +1,293 @@
+---
+title: "07 - Inside a Statevector Simulator"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{07 - Inside a Statevector Simulator}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-06-algorithms.html) | [Next lesson](quantum-08-capstones.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## From user to investigator
+
+An expert simulation workflow asks two questions at the same time: *What does
+this quantum model predict?* and *Why should I trust this computation?* This
+lesson opens the simulator's numerical contract without requiring C expertise.
+
+By the end you will be able to:
+
+- verify gate unitarity and state normalization;
+- compare independent backend paths with a meaningful tolerance;
+- understand amplitude-pair updates and exponential memory growth;
+- validate a custom unitary and subsystem calculation; and
+- design a reproducible numerical experiment rather than a favorable timing
+  anecdote.
+
+## Gates must be unitary
+
+A closed-system quantum gate preserves inner products. In matrix language,
+
+\[
+U^\dagger U=I.
+\]
+
+`gate_matrix()` exposes the exact matrices used by qvivid's standard gate
+constructors.
+
+```{r gate-unitarity}
+gate_names <- c("H", "X", "Y", "Z", "S", "T", "CX", "CZ", "SWAP")
+unitarity_error <- vapply(gate_names, function(name) {
+  matrix <- gate_matrix(name)
+  identity <- diag(as.complex(1), nrow(matrix))
+  max(Mod(Conj(t(matrix)) %*% matrix - identity))
+}, numeric(1))
+
+data.frame(gate = gate_names, max_error = unitarity_error)
+stopifnot(max(unitarity_error) < 1e-12)
+```
+
+Rotation gates need an angle.
+
+```{r rotation-matrix}
+ry <- gate_matrix("RY", theta = pi / 3)
+ry
+round(Conj(t(ry)) %*% ry, 12)
+```
+
+qvivid rejects a nonunitary custom matrix before adding it to a circuit.
+
+```{r rejected-matrix}
+bad <- matrix(c(1, 1, 0, 1), nrow = 2)
+attempt <- try(
+  gate_unitary(quantum_circuit(1), bad, qubits = 1),
+  silent = TRUE
+)
+inherits(attempt, "try-error")
+```
+
+## Statevector updates avoid full-system matrices
+
+An \(n\)-qubit state has \(2^n\) complex amplitudes. A one-qubit gate updates
+pairs of amplitudes whose indices differ at one bit. A two-qubit gate updates
+quartets. qvivid does not build a dense \(2^n\)-by-\(2^n\) matrix for every
+gate.
+
+The raw state alone uses about \(16\times2^n\) bytes because one complex double
+contains two eight-byte doubles.
+
+```{r memory-growth}
+qubits <- c(10L, 15L, 20L, 25L, 30L)
+raw_gib <- 16 * 2^qubits / 1024^3
+data.frame(qubits = qubits, amplitudes = 2^qubits, raw_state_GiB = raw_gib)
+```
+
+Real peak memory is larger and depends on backend workspace, probability
+vectors, sampling, trajectory recording, R's allocator, and the operating
+system. qvivid's pre-allocation guard is a modeled component estimate, not a
+calibrated upper bound on resident memory.
+
+## Two implementation paths
+
+The reference backend is readable R. The native backend applies registered C
+kernels. They share validation and result construction but provide independent
+gate-update paths suitable for parity tests.
+
+```{r backend-parity}
+validation_circuit <- quantum_circuit(3, name = "Backend parity") |>
+  gate_h(1) |>
+  gate_rx(2, 0.37) |>
+  gate_ry(3, -0.91) |>
+  gate_cx(1, 3) |>
+  gate_cz(3, 2) |>
+  gate_swap(1, 2)
+
+reference <- simulate_quantum(validation_circuit, backend = "reference")
+native <- simulate_quantum(validation_circuit, backend = "native")
+
+max(Mod(reference$state - native$state))
+stopifnot(max(Mod(reference$state - native$state)) < 1e-12)
+```
+
+```{r parity-figure, fig.cap="Native and reference probabilities for every basis state in the validation circuit.", fig.alt="A probability profile across eight basis labels; open native-backend circles sit directly on the solid reference-backend line."}
+parity_basis <- state_data(reference, include_zero = TRUE)$basis
+plot(
+  seq_along(parity_basis),
+  reference$probabilities,
+  type = "b",
+  pch = 19,
+  col = "#0072B2",
+  xaxt = "n",
+  xlab = "Basis state",
+  ylab = "Probability",
+  ylim = c(0, max(reference$probabilities) * 1.12),
+  main = "Independent backends agree"
+)
+axis(1, at = seq_along(parity_basis), labels = parity_basis)
+points(
+  seq_along(parity_basis),
+  native$probabilities,
+  pch = 1,
+  cex = 1.35,
+  lwd = 1.4,
+  col = "#D55E00"
+)
+legend(
+  "topright",
+  c("reference", "native"),
+  pch = c(19, 1),
+  lty = c(1, NA),
+  col = c("#0072B2", "#D55E00"),
+  bty = "n"
+)
+```
+
+Exact bit-for-bit equality is usually the wrong floating-point requirement.
+Different but correct arithmetic orders can round differently. Tests should use
+a documented tolerance tied to the scale and purpose of the calculation.
+
+## Global-phase-invariant comparison
+
+Two pure statevectors that differ only by global phase describe the same
+physical state. Align one vector before comparing components.
+
+```{r phase-alignment}
+reference_state <- c(1, 1i) / sqrt(2)
+candidate_state <- exp(1i * 0.731) * reference_state
+
+overlap <- sum(Conj(reference_state) * candidate_state)
+aligned <- candidate_state * exp(-1i * Arg(overlap))
+
+max(Mod(reference_state - candidate_state))
+max(Mod(reference_state - aligned))
+stopifnot(max(Mod(reference_state - aligned)) < 1e-12)
+```
+
+For normalized pure states, \(|\langle\psi|\phi\rangle|^2\) is the fidelity.
+It equals one for states separated only by global phase.
+
+## Deterministic randomized testing
+
+Analytic identities catch known cases; deterministic randomized circuits cover
+many gate combinations and initial states. Save the seed and generate the
+entire corpus before comparing implementations.
+
+```{r randomized-parity}
+set.seed(20260726)
+random_initial <- complex(real = rnorm(8), imaginary = rnorm(8))
+random_initial <- random_initial / sqrt(sum(Mod(random_initial)^2))
+
+random_circuit <- quantum_circuit(3, name = "Deterministic random mix")
+for (step in seq_len(12L)) {
+  selected <- sample(c("H", "RX", "RY", "RZ", "CX", "CZ"), 1L)
+  pair <- sample.int(3L, 2L, replace = FALSE)
+  random_circuit <- switch(
+    selected,
+    H = gate_h(random_circuit, pair[[1L]]),
+    RX = gate_rx(random_circuit, pair[[1L]], runif(1L, -pi, pi)),
+    RY = gate_ry(random_circuit, pair[[1L]], runif(1L, -pi, pi)),
+    RZ = gate_rz(random_circuit, pair[[1L]], runif(1L, -pi, pi)),
+    CX = gate_cx(random_circuit, pair[[1L]], pair[[2L]]),
+    CZ = gate_cz(random_circuit, pair[[1L]], pair[[2L]])
+  )
+}
+
+random_reference <- simulate_quantum(
+  random_circuit,
+  initial_state = random_initial,
+  backend = "reference"
+)
+random_native <- simulate_quantum(
+  random_circuit,
+  initial_state = random_initial,
+  backend = "native"
+)
+
+stopifnot(abs(sum(Mod(random_native$state)^2) - 1) < 1e-12)
+stopifnot(max(Mod(random_native$state - random_reference$state)) < 2e-12)
+```
+
+One seed is not exhaustive evidence. A release study should vary qubit counts,
+depths, gates, arbitrary normalized states, qubit order, and custom unitaries,
+then retain the manifest and raw results.
+
+## Verify subsystem calculations
+
+A reduced density matrix should be Hermitian, positive semidefinite within
+numerical tolerance, and have trace one.
+
+```{r density-validation}
+bell <- example_circuit("bell") |>
+  simulate_quantum()
+rho <- reduced_density_matrix(bell, qubits = 1)
+eigenvalues <- eigen(rho, symmetric = TRUE, only.values = TRUE)$values
+
+max(Mod(rho - Conj(t(rho))))
+sum(diag(rho))
+eigenvalues
+
+stopifnot(max(Mod(rho - Conj(t(rho)))) < 1e-12)
+stopifnot(abs(Re(sum(diag(rho))) - 1) < 1e-12)
+stopifnot(min(eigenvalues) > -1e-12)
+stopifnot(abs(entanglement_entropy(bell, 1) - 1) < 1e-12)
+```
+
+For a global pure state, the entropy of a subsystem equals the entropy of its
+complement. This is a strong structural check, not merely a known output value.
+
+## Fair performance experiments
+
+Do not time one expression once and call the result a benchmark. A defensible
+comparison should define the workload, warm each path, validate outputs before
+timing, randomize execution order, keep garbage collection outside timed
+regions, repeat observations, record machine and thread settings, and report
+uncertainty. Compare like with like: kernel calls, complete simulation calls,
+and end-to-end public workflows answer different questions.
+
+Recorded trajectories intentionally trade memory for inspectability. Keep them
+off in timing and memory studies unless trajectory cost is the question.
+
+## Checkpoint
+
+Build a custom phase gate \(P(\theta)=\operatorname{diag}(1,e^{i\theta})\),
+verify unitarity, and compare it with Rz. The two outputs should differ only by
+a global phase.
+
+### Solution — check only after you try
+
+```{r checkpoint-solution}
+theta <- 0.83
+phase_gate <- diag(as.complex(c(1, exp(1i * theta))))
+stopifnot(max(Mod(Conj(t(phase_gate)) %*% phase_gate - diag(2))) < 1e-12)
+
+input <- c(1, 1) / sqrt(2)
+custom_result <- quantum_circuit(1) |>
+  gate_unitary(phase_gate, 1, label = "P") |>
+  simulate_quantum(initial_state = input)
+rz_result <- quantum_circuit(1) |>
+  gate_rz(1, theta) |>
+  simulate_quantum(initial_state = input)
+
+overlap <- sum(Conj(rz_result$state) * custom_result$state)
+stopifnot(abs(Mod(overlap)^2 - 1) < 1e-12)
+```
+
+You now have the habits of a simulation researcher: assert invariants, compare
+independent paths, respect conventions, preserve provenance, and state what a
+benchmark does not establish. The final lesson turns those habits into complete
+capstone projects.

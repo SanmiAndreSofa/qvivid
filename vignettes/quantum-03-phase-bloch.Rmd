@@ -1,0 +1,227 @@
+---
+title: "03 - Phase, Interference, and the Bloch Sphere"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{03 - Phase, Interference, and the Bloch Sphere}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-02-gates-circuits.html) | [Next lesson](quantum-04-entanglement.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## The mystery: invisible information becomes visible
+
+A qubit can have the same measurement probabilities and still be in a different
+state. The missing information is **relative phase**. Phase is not an extra
+probability; it controls how amplitudes combine when a later gate makes paths
+interfere.
+
+By the end of this lesson you will be able to:
+
+- distinguish global phase from relative phase;
+- predict the result of simple interference circuits;
+- connect rotations to paths on the Bloch sphere; and
+- verify an analytic interference curve with an R parameter sweep.
+
+Start with two circuits. Both encounter two Hadamard gates, but one contains a
+Z gate between them.
+
+```{r interference-circuits}
+quiet <- quantum_circuit(1, name = "H then H") |>
+  gate_h(1) |>
+  gate_h(1)
+
+phase_marked <- quantum_circuit(1, name = "H, Z, then H") |>
+  gate_h(1) |>
+  gate_z(1) |>
+  gate_h(1)
+
+quiet_result <- simulate_quantum(quiet)
+marked_result <- simulate_quantum(phase_marked)
+
+state_summary(quiet_result)
+state_summary(marked_result)
+```
+
+The first circuit returns to \(|0\rangle\). In the second, Z changes the sign
+of the \(|1\rangle\) amplitude. The final H converts that relative sign into
+certainty of \(|1\rangle\). Nothing probabilistic happened between the two H
+gates: the change was stored in phase.
+
+## Global phase is not relative phase
+
+Multiplying an entire state by one complex number of magnitude one changes its
+global phase. No measurement or interference inside that isolated state can
+detect the change.
+
+```{r global-phase}
+plus <- c(1, 1) / sqrt(2)
+same_physical_state <- 1i * plus
+
+plain <- simulate_quantum(quantum_circuit(1), initial_state = plus)
+shifted <- simulate_quantum(
+  quantum_circuit(1),
+  initial_state = same_physical_state
+)
+
+state_data(plain)
+state_data(shifted)
+bloch_vector(plain)
+bloch_vector(shifted)
+```
+
+The amplitudes differ, but the probabilities and Bloch coordinates agree.
+Relative phase is different: it changes one component *relative to another*.
+For example, \((|0\rangle+|1\rangle)/\sqrt{2}\) and
+\((|0\rangle-|1\rangle)/\sqrt{2}\) point in opposite Bloch directions.
+
+**Common trap.** A Z gate does nothing observable to \(|0\rangle\), and it
+does not change the immediate probabilities of \(|+\rangle\). That does not
+make Z useless. Its phase becomes observable after interference.
+
+## Rotations as controlled phase changes
+
+`gate_rx()`, `gate_ry()`, and `gate_rz()` use angles in radians. Their matrices
+contain \(\theta/2\), while the visible Bloch vector rotates through \(\theta\).
+After a full \(2\pi\) turn the statevector acquires a minus sign; for an isolated
+qubit that sign is a global phase, so its measurement statistics are unchanged.
+You do not need spinor theory to use the rotations here—the prediction to track
+is the Bloch-vector direction.
+
+```{r bloch-rotation, fig.cap="A recorded single-qubit path after H and a quarter-turn around the z axis.", fig.alt="A Bloch sphere with a labelled path from the north pole to the positive x direction and then to the positive y direction."}
+orbit <- quantum_circuit(1, name = "A quarter turn") |>
+  gate_h(1) |>
+  gate_rz(1, pi / 2) |>
+  simulate_quantum(record = TRUE)
+
+trajectory_bloch(orbit, qubit = 1)
+plot_bloch(orbit, qubit = 1, trajectory = TRUE, theme = "npj")
+```
+
+The figure uses both position and labels, so its meaning does not depend on
+color. The initial state is at the north pole, H carries it to the positive x
+direction, and Rz moves it toward positive y.
+
+### Optional animation studio
+
+The static figure above is built during package checks. For an interactive
+study session, the same recorded trajectory can become a professional GIF with
+the optional `gifski` package. This example is deliberately not run while the
+package is built; it writes only to R's temporary directory.
+
+```{r optional-animation, eval=FALSE}
+if (!requireNamespace("gifski", quietly = TRUE)) {
+  stop("Install the optional gifski package to render GIF animations.")
+}
+
+gif_file <- file.path(tempdir(), "qvivid-phase-orbit.gif")
+animation <- animate_bloch(
+  orbit,
+  gif_file,
+  qubit = 1,
+  fps = 4,
+  theme = "npj"
+)
+animation$path
+```
+
+## Build an interference fringe
+
+Now place an Rz rotation between two Hadamards. Starting from \(|0\rangle\),
+the probability of measuring one is
+
+\[
+P(1)=\sin^2(\theta/2).
+\]
+
+The following is a genuine numerical experiment: each point comes from a
+qvivid simulation, and the line is the analytic prediction.
+
+```{r phase-sweep, fig.cap="Simulated and analytic interference fringe for H-Rz-H.", fig.alt="Blue simulated points and an orange analytic curve overlap, rising from zero to one and returning to zero as theta runs from zero to two pi."}
+angles <- seq(0, 2 * pi, length.out = 41)
+simulated <- vapply(angles, function(angle) {
+  result <- quantum_circuit(1) |>
+    gate_h(1) |>
+    gate_rz(1, angle) |>
+    gate_h(1) |>
+    simulate_quantum()
+  result$probabilities[[2L]]
+}, numeric(1))
+
+analytic <- sin(angles / 2)^2
+stopifnot(max(abs(simulated - analytic)) < 1e-12)
+
+plot(
+  angles / pi,
+  simulated,
+  type = "o",
+  pch = 19,
+  col = "#0072B2",
+  xlab = expression(theta / pi),
+  ylab = "Probability of |1>",
+  ylim = c(0, 1),
+  main = "Interference turns phase into probability"
+)
+lines(angles / pi, analytic, col = "#D55E00", lwd = 2)
+legend(
+  "topright",
+  c("qvivid", "analytic"),
+  col = c("#0072B2", "#D55E00"),
+  pch = c(19, NA),
+  lty = c(1, 1),
+  bty = "n"
+)
+```
+
+## Looking ahead
+
+Relative phase becomes even more useful once gates are controlled by other
+qubits. After the next lessons establish multi-qubit basis order and
+entanglement, [Lesson 06](quantum-06-algorithms.html) develops **phase
+kickback** and uses it in algorithms. For now, the essential tool is
+interference: a later gate can convert a relative sign into an observable
+probability.
+
+## Checkpoint
+
+Before running code, predict the output of H-Rz-H for
+\(\theta=0,\pi/2,\pi,3\pi/2,2\pi\). Then verify your answers.
+
+### Solution — check only after you try
+
+```{r checkpoint-solution}
+check_angles <- c(0, pi / 2, pi, 3 * pi / 2, 2 * pi)
+answers <- vapply(check_angles, function(angle) {
+  quantum_circuit(1) |>
+    gate_h(1) |>
+    gate_rz(1, angle) |>
+    gate_h(1) |>
+    simulate_quantum() |>
+    state_data() |>
+    subset(basis == "1", select = probability) |>
+    unlist(use.names = FALSE)
+}, numeric(1))
+
+names(answers) <- c("0", "pi/2", "pi", "3pi/2", "2pi")
+answers
+stopifnot(max(abs(answers - c(0, 0.5, 1, 0.5, 0))) < 1e-12)
+```
+
+You now have the mechanism behind quantum interference: amplitudes carry
+phase, gates reshape relative phase, and later gates convert it into observable
+probability. Next, we expand from one qubit to registers and entanglement.

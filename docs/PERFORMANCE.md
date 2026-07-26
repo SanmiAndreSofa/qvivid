@@ -20,12 +20,14 @@ One- and two-qubit gates are `O(2^n)` and do not allocate a full-system operator
 Recorded trajectories deliberately trade memory for inspectability and should
 remain opt-in.
 
-`simulate_quantum()` performs a conservative peak-memory estimate before it
-allocates the statevector. The default `memory_limit_gib = 2` guard includes
+`simulate_quantum()` computes a modeled component estimate before it allocates
+the statevector. The default `memory_limit_gib = 2` guard includes
 initialization/backend workspace, probability temporaries, shot sampling, and
-unique recorded states. A request above the limit fails with a component-level
-breakdown and a calculated minimum override; `Inf` disables the guard only when
-the caller does so explicitly.
+unique recorded states. A request above the modeled limit fails with a
+component-level breakdown and a calculated minimum override; `Inf` disables the
+guard only when the caller does so explicitly. This estimate is a
+pre-allocation heuristic, not a calibrated upper bound on process resident
+memory.
 
 ## Benchmark policy
 

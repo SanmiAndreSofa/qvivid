@@ -73,11 +73,13 @@ character \code{label} columns to those state columns.
 \description{
 Executes a validated circuit without constructing full-system gate matrices.
 Exact state probabilities and optional reproducible shot counts share one
-stable result schema. Before allocating the state, the function conservatively
-estimates memory for initialization, backend workspace, probability
-temporaries, shot sampling, and retained trajectory states. The default guard
-is exactly 2 GiB unless option \code{qvivid.memory_limit_gib} is set; a
-per-call \code{memory_limit_gib} value takes precedence.
+stable result schema. Before allocating the state, the function computes a
+modeled component estimate for initialization, backend workspace, probability
+temporaries, shot sampling, and retained trajectory states. The estimate is a
+pre-allocation heuristic, not a calibrated upper bound on process resident
+memory. The default guard is exactly 2 GiB unless option
+\code{qvivid.memory_limit_gib} is set; a per-call \code{memory_limit_gib} value
+takes precedence.
 }
 \examples{
 bell <- quantum_circuit(2) |>

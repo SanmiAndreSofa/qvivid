@@ -1,0 +1,210 @@
+---
+title: "06 - Oracles, Grover Search, and Fourier Phase"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{06 - Oracles, Grover Search, and Fourier Phase}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-05-measurement.html) | [Next lesson](quantum-07-simulator-lab.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## Algorithms choreograph amplitudes
+
+A quantum algorithm does not inspect every answer at once. It arranges unitary
+operations so unwanted amplitudes cancel and useful amplitudes reinforce. The
+mechanism is the same interference you already studied; the art is engineering
+the phase pattern.
+
+By the end of this lesson you will be able to:
+
+- explain an oracle as a unitary part of a larger algorithm;
+- follow phase kickback through an exact statevector;
+- identify the oracle and diffuser stages of two-qubit Grover search; and
+- use a small Fourier transform to reveal information stored entirely in phase.
+
+## Oracles and phase kickback
+
+An oracle is a unitary operation that encodes a problem-specific function. It
+is not a magical database and its construction cost must not be ignored in a
+complete resource analysis. In query algorithms, however, counting oracle
+calls isolates a useful theoretical question.
+
+```{r kickback-algorithm}
+kickback <- example_circuit("phase-kickback")
+kickback_result <- simulate_quantum(kickback, record = TRUE)
+
+kickback
+trajectory_data(kickback_result, include_zero = FALSE)[,
+  c("step", "label", "basis", "real", "imaginary", "probability")
+]
+```
+
+The target is prepared in the -1 eigenstate of X. Controlled-X then writes its
+eigenvalue as a relative sign on the control. Phase estimation, Deutsch-style
+algorithms, and several arithmetic routines reuse this principle.
+
+## Grover search in four states
+
+For two qubits, one Grover iteration can amplify one marked basis state from
+probability one-quarter to probability one. The circuit has three conceptual
+stages:
+
+1. H gates prepare a uniform superposition.
+2. A phase oracle negates the marked amplitude.
+3. The diffuser reflects amplitudes about their mean.
+
+```{r grover-run}
+grover <- example_circuit("grover-two")
+grover_result <- simulate_quantum(grover, record = TRUE)
+
+grover
+state_summary(grover_result)
+stopifnot(abs(grover_result$probabilities[[4L]] - 1) < 1e-12)
+```
+
+Immediately after the oracle, every basis probability is still one-quarter.
+Only one phase changed. The diffuser then turns that invisible mark into a
+visible probability difference.
+
+```{r grover-oracle, fig.cap="The two-qubit Grover state immediately after the phase oracle. Equal bar heights hide a relative sign visible in the phase encoding.", fig.alt="A circuit execution panel above four equal probability bars; the phase marker for basis 11 points opposite the other three."}
+plot_execution(grover_result, step = 3, theme = "npj")
+```
+
+```{r grover-final, fig.cap="The same Grover circuit after the diffuser, with all probability on the marked state 11.", fig.alt="A circuit execution panel above a final-state chart whose only nonzero probability bar is basis state 11."}
+plot_execution(
+  grover_result,
+  step = length(grover$operations),
+  theme = "nature"
+)
+```
+
+This exact two-qubit demonstration explains amplitude amplification. It is not
+evidence that an R simulation outperforms a classical search; the simulator is
+itself classical and stores all four amplitudes.
+
+## Mark a different state
+
+CZ naturally negates \(|11\rangle\). To mark another two-bit label, surround
+the oracle with X gates on qubits whose target bit is zero. Remember that a
+displayed label is ordered `q2 q1`.
+
+```{r grover-builder}
+grover_for <- function(target) {
+  stopifnot(target %in% c("00", "01", "10", "11"))
+  bits <- strsplit(target, "", fixed = TRUE)[[1L]]
+  label_qubits <- c(2L, 1L)
+  flip <- label_qubits[bits == "0"]
+
+  circuit <- quantum_circuit(2, name = paste("Grover marks", target)) |>
+    gate_h(1) |>
+    gate_h(2)
+  for (qubit in flip) circuit <- gate_x(circuit, qubit)
+  circuit <- gate_cz(circuit, 1, 2)
+  for (qubit in rev(flip)) circuit <- gate_x(circuit, qubit)
+
+  circuit |>
+    gate_h(1) |>
+    gate_h(2) |>
+    gate_x(1) |>
+    gate_x(2) |>
+    gate_cz(1, 2) |>
+    gate_x(1) |>
+    gate_x(2) |>
+    gate_h(1) |>
+    gate_h(2)
+}
+
+for (target in c("00", "01", "10", "11")) {
+  result <- simulate_quantum(grover_for(target))
+  observed <- state_data(result, include_zero = FALSE)
+  stopifnot(observed$basis == target, abs(observed$probability - 1) < 1e-12)
+}
+```
+
+## A two-qubit quantum Fourier transform
+
+The quantum Fourier transform (QFT) reorganizes amplitudes by phase. For four
+basis states its matrix is
+
+\[
+F_{jk}=\frac{1}{2}\exp(2\pi i j k/4).
+\]
+
+qvivid custom gates are limited to one or two qubits, so a complete two-qubit
+QFT can be supplied as one validated unitary. Larger QFT circuits should be
+decomposed into one- and two-qubit gates.
+
+```{r qft-matrix}
+qft4 <- outer(
+  0:3,
+  0:3,
+  function(j, k) exp(2i * pi * j * k / 4)
+) / 2
+
+round(Conj(t(qft4)) %*% qft4, 12)
+
+qft_circuit <- quantum_circuit(2, name = "Two-qubit QFT") |>
+  gate_unitary(qft4, qubits = c(2, 1), label = "QFT")
+
+qft_result <- simulate_quantum(
+  qft_circuit,
+  initial_state = basis_state("01")
+)
+state_data(qft_result)
+```
+
+All four output probabilities are equal. The input information has not been
+destroyed; it resides in the phase progression. This is a particularly clear
+example of why probability-only plots are insufficient.
+
+Append the conjugate transpose to apply the inverse QFT.
+
+```{r inverse-qft}
+round_trip <- qft_circuit |>
+  gate_unitary(Conj(t(qft4)), qubits = c(2, 1), label = "inverse QFT") |>
+  simulate_quantum(initial_state = basis_state("01"))
+
+state_summary(round_trip)
+stopifnot(max(Mod(round_trip$state - basis_state("01"))) < 1e-12)
+```
+
+The first qubit supplied to `gate_unitary()` is the most-significant qubit in
+the local matrix basis. Passing `c(2, 1)` therefore aligns this matrix with the
+displayed `q2 q1` labels.
+
+## Checkpoint
+
+Explain the Grover oracle state in one sentence without using the word
+"probability," then verify that all four probabilities immediately after the
+oracle are equal while one amplitude has the opposite sign.
+
+### Solution — check only after you try
+
+```{r checkpoint-solution}
+oracle_frame <- grover_result$trajectory[[4L]]$state
+oracle_data <- state_data(oracle_frame)
+
+stopifnot(max(abs(oracle_data$probability - 0.25)) < 1e-12)
+stopifnot(sum(oracle_data$real < 0) == 1L)
+oracle_data[, c("basis", "real", "probability", "phase")]
+```
+
+The computation is carried by a relative phase mark, not by an early change in
+measurement odds. Next, we move from using the simulator to examining and
+validating how a trustworthy simulator works.

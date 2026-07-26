@@ -1,0 +1,443 @@
+---
+title: "Quantum Computing with qvivid 02: Gates and Circuits"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Quantum Computing with qvivid 02: Gates and Circuits}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-01-first-qubit.html) | [Next lesson](quantum-03-phase-bloch.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+Lesson 01 treated X and H as actions. This lesson opens the box: a quantum gate
+is a unitary matrix acting on a statevector. That statement explains why ideal
+gates are reversible, why gate order matters, and why some apparently
+reasonable custom matrices are rejected.
+
+## Learning objectives
+
+After completing the lesson, you should be able to:
+
+- read the matrix of a standard qvivid gate;
+- test unitarity numerically and connect it to reversibility;
+- explain the actions of X, Y, Z, H, S, T, Rx, Ry, and Rz;
+- translate a chronological circuit pipe into the correct matrix product;
+- add a validated custom one-qubit unitary;
+- distinguish operation count from circuit depth;
+- use circuit and state figures as checks on algebraic reasoning.
+
+The prerequisite is Lesson 01 or equivalent familiarity with one-qubit
+statevectors, normalization, and the Born rule.
+
+## Gates are linear transformations
+
+For a state column vector \(|\psi\rangle\), a gate U produces
+
+\[
+|\psi'\rangle = U|\psi\rangle.
+\]
+
+`gate_matrix()` exposes the exact matrix used by qvivid's standard gate
+constructors. It accepts gate names without regard to letter case.
+
+```{r inspect-matrices}
+x_matrix <- gate_matrix("X")
+h_matrix <- gate_matrix("H")
+
+x_matrix
+h_matrix
+```
+
+The X matrix exchanges the two entries of a statevector. H forms sums and
+differences, scaled by \(1/\sqrt{2}\).
+
+```{r matrix-actions}
+zero <- basis_state("0")
+one <- basis_state("1")
+
+x_on_zero <- as.vector(x_matrix %*% zero)
+h_on_zero <- as.vector(h_matrix %*% zero)
+
+state_summary(x_on_zero)
+state_summary(h_on_zero)
+
+stopifnot(
+  max(Mod(x_on_zero - one)) < 1e-12,
+  max(Mod(h_on_zero - c(1, 1) / sqrt(2))) < 1e-12
+)
+```
+
+In R, `%*%` means matrix multiplication. `as.vector()` removes the matrix
+dimensions after multiplying a matrix by a state column; the complex
+amplitudes themselves are unchanged.
+
+## Unitarity preserves total probability
+
+An ideal gate is unitary. Its conjugate transpose \(U^\dagger\) satisfies
+
+\[
+U^\dagger U = I.
+\]
+
+In R, `Conj(t(U))` forms the conjugate transpose. The following diagnostic
+computes the largest elementwise departure from the identity matrix.
+
+```{r unitarity-check}
+unitarity_error <- function(U) {
+  identity <- diag(as.complex(1), nrow(U))
+  max(Mod(Conj(t(U)) %*% U - identity))
+}
+
+fixed_gate_names <- c("X", "Y", "Z", "H", "S", "T")
+fixed_gate_errors <- vapply(
+  fixed_gate_names,
+  function(name) unitarity_error(gate_matrix(name)),
+  numeric(1)
+)
+
+data.frame(
+  gate = fixed_gate_names,
+  unitarity_error = unname(fixed_gate_errors)
+)
+
+stopifnot(max(fixed_gate_errors) < 1e-12)
+```
+
+`vapply()` repeats a function while requiring a declared output shape. Here,
+`function(name) ...` is an anonymous function: it has no permanent name because
+it is needed only inside this calculation. `numeric(1)` says that every gate
+must produce exactly one numeric error value. If that promise is broken,
+`vapply()` stops instead of silently simplifying the result.
+
+Unitarity preserves inner products and therefore state normalization. It also
+guarantees an inverse, namely \(U^\dagger\). This reversibility describes the
+unitary portion of a circuit; terminal measurement sampling is not another
+unitary gate.
+
+## The standard one-qubit gates
+
+It is more useful to group the gates by what they reveal than to memorize a
+table.
+
+### X, Y, and Z
+
+- X exchanges \(|0\rangle\) and \(|1\rangle\).
+- Z leaves the \(|0\rangle\) amplitude unchanged and negates the
+  \(|1\rangle\) amplitude.
+- Y exchanges the basis amplitudes while adding phases of \(i\) and \(-i\).
+
+Z does nothing visible to the measurement probabilities of a basis state. Its
+effect becomes observable after amplitudes are recombined.
+
+```{r pauli-experiment}
+plus_circuit <- quantum_circuit(1, name = "Z changes relative phase") |>
+  gate_h(1) |>
+  gate_z(1)
+
+plus_after_z <- simulate_quantum(
+  plus_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(plus_after_z, qubits = 1)
+
+stopifnot(
+  max(Mod(plus_after_z$state - c(1, -1) / sqrt(2))) < 1e-12,
+  max(abs(plus_after_z$probabilities - c(0.5, 0.5))) < 1e-12
+)
+```
+
+The probabilities stayed equal while the relative sign changed. A
+probability-only table would miss that transformation.
+
+### H, S, and T
+
+H moves between the computational basis and the plus/minus basis. S and T are
+phase gates:
+
+\[
+S=\operatorname{diag}(1,i).
+\]
+
+T applies half as much phase as S, with second diagonal entry
+\(e^{i\pi/4}\). Applying either to \(|0\rangle\) changes nothing observable;
+apply it to a state with a populated \(|1\rangle\) amplitude to see the
+relative phase.
+
+```{r phase-gates}
+phase_circuit <- quantum_circuit(1, name = "Two calibrated phase steps") |>
+  gate_h(1) |>
+  gate_t(1) |>
+  gate_s(1)
+
+phase_result <- simulate_quantum(
+  phase_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(phase_result, qubits = 1)
+```
+
+### Rx, Ry, and Rz
+
+Rotation gates take an angle in radians. For example,
+
+\[
+R_x(\theta)=\cos(\theta/2)I-i\sin(\theta/2)X.
+\]
+
+The half-angle is a feature of qubit rotations, not a typographical accident.
+`gate_matrix()` requires `theta` for a rotation gate, and the circuit helpers
+use the same convention.
+
+```{r rotations}
+rotation_names <- c("RX", "RY", "RZ")
+rotation_errors <- vapply(
+  rotation_names,
+  function(name) unitarity_error(gate_matrix(name, theta = pi / 3)),
+  numeric(1)
+)
+
+rotation_circuit <- quantum_circuit(1, name = "Three-axis rotation") |>
+  gate_rx(1, pi / 2) |>
+  gate_ry(1, pi / 3) |>
+  gate_rz(1, pi / 4)
+
+rotation_result <- simulate_quantum(
+  rotation_circuit,
+  backend = "reference",
+  record = TRUE
+)
+
+state_summary(rotation_result, qubits = 1)
+stopifnot(max(rotation_errors) < 1e-12)
+```
+
+```{r rotation-figure, fig.cap="A one-qubit circuit containing sequential rotations around the x, y, and z axes. The lower panel displays the final exact probabilities and complex phases.", fig.alt="A circuit with Rx pi over two, Ry pi over three, and Rz pi over four gates above a two-bar final-state plot."}
+plot_execution(
+  rotation_result,
+  theme = "npj",
+  main = "Rotations compose in time order",
+  subtitle = "Angles are measured in radians"
+)
+```
+
+The figure's bar heights show final probabilities. Its fills preserve phase,
+so the picture does not reduce a complex state to probabilities alone.
+
+## Pipe order and matrix order
+
+A qvivid pipe reads in chronological order from top to bottom:
+
+```{r ordered-circuit}
+ordered_circuit <- quantum_circuit(1, name = "X first, H second") |>
+  gate_x(1) |>
+  gate_h(1)
+
+ordered_result <- simulate_quantum(
+  ordered_circuit,
+  backend = "reference"
+)
+```
+
+For column vectors, the corresponding matrix expression places the earliest
+gate nearest the state on the right:
+
+\[
+|\psi_{\mathrm{final}}\rangle = HX|0\rangle.
+\]
+
+```{r order-check}
+manual_state <- as.vector(
+  gate_matrix("H") %*%
+    gate_matrix("X") %*%
+    basis_state("0")
+)
+
+state_summary(ordered_result)
+
+stopifnot(max(Mod(manual_state - ordered_result$state)) < 1e-12)
+```
+
+Reading both notations in the same direction is a common source of reversed
+circuits. The pipe is a timeline; the matrix expression acts from right to
+left.
+
+## Custom unitary gates
+
+Suppose we want a phase gate whose angle is \(\pi/3\). Construct the matrix,
+check it, and then attach it to a circuit with a short diagram label.
+
+```{r custom-unitary}
+phase_pi_over_three <- diag(as.complex(c(1, exp(1i * pi / 3))))
+unitarity_error(phase_pi_over_three)
+
+custom_circuit <- quantum_circuit(1, name = "Custom phase gate") |>
+  gate_h(1) |>
+  gate_unitary(
+    matrix = phase_pi_over_three,
+    qubits = 1,
+    label = "P(pi/3)"
+  )
+
+custom_result <- simulate_quantum(
+  custom_circuit,
+  backend = "reference"
+)
+
+state_summary(custom_result, qubits = 1)
+```
+
+qvivid validates custom matrices. The following chunk catches the expected
+error so the vignette remains executable.
+
+```{r invalid-unitary}
+invalid_matrix <- matrix(
+  c(1, 1, 0, 1),
+  nrow = 2,
+  byrow = TRUE
+)
+
+validation_message <- tryCatch(
+  {
+    quantum_circuit(1) |>
+      gate_unitary(invalid_matrix, qubits = 1)
+    NA_character_
+  },
+  error = conditionMessage
+)
+
+validation_message
+stopifnot(grepl("not unitary", validation_message, fixed = TRUE))
+```
+
+Passing one test vector would not establish that a matrix is unitary. The
+matrix condition must hold across the full space.
+
+## Operation count and circuit depth
+
+Operations on different qubits can occupy the same logical layer. qvivid's
+`circuit_depth()` schedules independent gates together.
+
+```{r circuit-depth}
+layered_circuit <- quantum_circuit(3, name = "Parallel first layer") |>
+  gate_h(1) |>
+  gate_x(2) |>
+  gate_rz(3, pi / 4) |>
+  gate_cx(control = 1, target = 2)
+
+length(layered_circuit$operations)
+circuit_depth(layered_circuit)
+
+stopifnot(
+  length(layered_circuit$operations) == 4L,
+  circuit_depth(layered_circuit) == 2L
+)
+```
+
+```{r circuit-figure, fig.cap="A three-qubit circuit with H, X, and Rz gates in one parallel layer followed by a controlled-X joining qubits 1 and 2. Four listed operations have logical depth two.", fig.alt="Three horizontal qubit wires. Independent H, X, and Rz gates appear before a controlled-X connecting the first two wires."}
+plot_circuit(
+  layered_circuit,
+  theme = "npj",
+  main = "Four operations, depth two",
+  subtitle = "Independent gates share a logical layer"
+)
+```
+
+Depth is a structural schedule, not an elapsed-time promise. Simulator runtime
+also depends on qubit count, gate type, backend, memory behavior, and the
+surrounding R process.
+
+## Common traps
+
+- Circuit pipes run top to bottom; matrix products act on column states from
+  right to left.
+- A matrix is not unitary merely because it preserves the norm of one chosen
+  state.
+- `matrix()` fills by columns unless `byrow = TRUE`; inspect custom matrices
+  before adding them.
+- Phase gates can change a state without changing its current computational-
+  basis probabilities.
+- Rz and `diag(1, exp(1i * theta))` differ by a global phase. They make the
+  same single-gate measurement probabilities but are not identical matrices.
+- Rotation angles are radians, and the matrix formulas contain half-angles.
+- Operation count and circuit depth answer different questions.
+
+## Checkpoint 1: reverse a two-gate circuit
+
+Predict the final state of X followed by H, then compare it with H followed by
+X. Are the circuits interchangeable?
+
+### Solution
+
+X then H produces \((|0\rangle-|1\rangle)/\sqrt{2}\). H then X produces
+\((|0\rangle+|1\rangle)/\sqrt{2}\), because X leaves the plus state unchanged.
+
+```{r checkpoint-order-solution}
+x_then_h <- quantum_circuit(1) |>
+  gate_x(1) |>
+  gate_h(1) |>
+  simulate_quantum(backend = "reference")
+
+h_then_x <- quantum_circuit(1) |>
+  gate_h(1) |>
+  gate_x(1) |>
+  simulate_quantum(backend = "reference")
+
+state_summary(x_then_h)
+state_summary(h_then_x)
+
+minus <- c(1, -1) / sqrt(2)
+plus <- c(1, 1) / sqrt(2)
+stopifnot(
+  max(Mod(x_then_h$state - minus)) < 1e-12,
+  max(Mod(h_then_x$state - plus)) < 1e-12
+)
+```
+
+The measurement probabilities happen to be equal in this example. The
+relative phases prove that the final states differ.
+
+## Checkpoint 2: construct an inverse
+
+Build `gate_matrix("T")`, construct its conjugate transpose, and verify that
+their product is the identity.
+
+### Solution
+
+```{r checkpoint-inverse-solution}
+t_matrix <- gate_matrix("T")
+t_inverse <- Conj(t(t_matrix))
+t_round_trip <- t_inverse %*% t_matrix
+
+t_round_trip
+stopifnot(max(Mod(t_round_trip - diag(as.complex(1), 2))) < 1e-12)
+```
+
+## Where next
+
+The next lesson uses phase and Bloch geometry to show how states with identical
+probabilities can lead to different future outcomes. Keep the X–H and H–X
+comparison: it will become a compact interference experiment.
+
+TODO 2A and 2B in the installed lab scaffold provide a less guided matrix and
+custom-gate exercise. Try them before consulting the solution file; the
+[course practice section](quantum-course.html#offline-practice-labs) gives
+runnable discovery and sourcing commands.

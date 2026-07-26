@@ -1,0 +1,241 @@
+---
+title: "08 - Expert Capstones and Research Practice"
+author: "Sanmi (Oluwasanmi) Adenaiye"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{08 - Expert Capstones and Research Practice}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.7,
+  dpi = 96
+)
+```
+
+[Course map](quantum-course.html) | [Previous lesson](quantum-07-simulator-lab.html) | [Practice labs](quantum-course.html#offline-practice-labs)
+
+```{r attach}
+library(qvivid)
+```
+
+## What “expert” means here
+
+Completing this course should make you an advanced practitioner of small,
+pure-state gate-model simulation in R. Expertise is not a badge awarded by one
+tutorial. It is the ability to formulate a question, choose a defensible model,
+verify the computation, communicate uncertainty, and identify what the model
+cannot answer.
+
+qvivid currently provides exact pure-state simulation, terminal sampling,
+reduced subsystem analysis, and publication-oriented visualization. It does not
+yet simulate density-matrix noise, mid-circuit measurement and feed-forward,
+error correction, hardware calibration, or remote quantum processors. Those
+topics are part of a broader route to quantum-computing expertise, not features
+to imitate with misleading examples.
+
+This lesson offers four capstones. Complete at least one from start to finish.
+
+## A reproducible capstone contract
+
+Every project should contain:
+
+1. **Question.** One sentence that could be answered incorrectly.
+2. **Conventions.** Qubit order, basis labels, units, and measurement mapping.
+3. **Model.** Circuit family, parameters, initial states, and unavailable effects.
+4. **Predictions.** At least one result derived before simulation.
+5. **Invariants.** Normalization, unitarity, symmetry, or a known limiting case.
+6. **Independent check.** Analytic result, second backend, or round-trip identity.
+7. **Evidence.** Tidy data plus a figure whose meaning is not color-only.
+8. **Uncertainty.** Numerical tolerance or sampling uncertainty, as appropriate.
+9. **Limitations.** A precise statement of what the result does not establish.
+10. **Reproduction.** Seed, package version, session information, and executable code.
+
+## Capstone A: make Grover's oracle configurable
+
+**Question.** Can one two-qubit amplitude-amplification template find each of
+the four possible marked states with unit ideal probability?
+
+Build a function that accepts a displayed label, applies X sandwiches around
+the CZ oracle where necessary, records the trajectory, and verifies three
+stages:
+
+- uniform probabilities after preparation;
+- one relative sign change after the oracle; and
+- unit probability on the target after the diffuser.
+
+Your final figure should show the oracle frame beside the final frame. Explain
+why the first panel changes phase but not probability.
+
+Start from this deliberately incomplete scaffold. The `TODO` steps are the
+project: do not replace them by copying the Lesson 06 function unchanged.
+
+```{r grover-capstone-start, eval=FALSE}
+grover_template <- function(target = "11") {
+  stopifnot(target %in% c("00", "01", "10", "11"))
+  bits <- strsplit(target, "", fixed = TRUE)[[1L]]
+  flip <- c(2L, 1L)[bits == "0"]
+
+  circuit <- quantum_circuit(2, name = paste("Grover target", target)) |>
+    gate_h(1) |>
+    gate_h(2)
+
+  # TODO A1: surround CZ with the X gates selected by `flip`.
+  # TODO A2: append the two-qubit diffuser.
+  # TODO A3: return the completed circuit.
+}
+
+# TODO A4: run all four labels and retain the recorded result for each.
+# TODO A5: write assertions for preparation, oracle, and final probabilities.
+# TODO A6: create the requested two-panel figure and a meaningful caption.
+```
+
+Your acceptance test should fail if any target's final populated basis label is
+wrong or its ideal probability differs from one by more than your stated
+tolerance.
+
+## Capstone B: map entanglement as a parameterized phenomenon
+
+**Question.** How do reduced-state purity and entanglement entropy change as a
+two-qubit circuit moves from a product state to a Bell state and back?
+
+Use the family
+
+\[
+R_y(\theta)\text{ on }q_1\quad\longrightarrow\quad CX(q_1,q_2).
+\]
+
+For each angle, record the reduced Bloch radius, purity, and entropy. Predict
+the values at 0, \(\pi/2\), and \(\pi\) before running the sweep.
+
+```{r entanglement-capstone-start, eval=FALSE}
+angles <- seq(0, pi, length.out = 51)
+entanglement_data <- do.call(rbind, lapply(angles, function(angle) {
+  result <- quantum_circuit(2) |>
+    gate_ry(1, angle) |>
+    gate_cx(1, 2) |>
+    simulate_quantum()
+  reduced <- bloch_vector(result, qubit = 1)
+  data.frame(
+    theta = angle,
+    entropy = NA_real_, # TODO B1
+    purity = NA_real_,  # TODO B2
+    radius = NA_real_   # TODO B3
+  )
+}))
+
+# TODO B4: assert the three predicted limiting cases.
+# TODO B5: make a labelled figure that remains readable without color.
+```
+
+Discuss why the global state remains pure while either qubit becomes mixed.
+State explicitly that this is noiseless entanglement, not environmental
+decoherence.
+
+## Capstone C: validate a custom Fourier transform
+
+**Question.** Does a custom two-qubit Fourier transform preserve norm and does
+its conjugate transpose recover every basis state?
+
+Construct the matrix from its definition rather than copying constants. Test
+unitarity, all four inputs, and both qvivid backends. Compare states after
+round-trip with a tolerance and explain why an arbitrary global phase would not
+be a failure.
+
+```{r qft-capstone-start, eval=FALSE}
+indices <- 0:3
+
+# TODO C1: use outer() and the Fourier definition to construct qft4.
+qft4 <- NULL
+
+# TODO C2: derive the inverse from qft4 and assert unitarity.
+# TODO C3: construct the forward-and-inverse qvivid circuit.
+# TODO C4: test every basis label with both backends.
+# TODO C5: compare up to global phase, not only component equality.
+```
+
+## Reference implementations—after you complete a capstone
+
+The installed solution script contains complete, checked implementations of
+Capstones A–C. Keep it closed while you design your own analysis; then use it
+as a reference, not as the definition of the only correct presentation.
+
+```{r capstone-solution-location}
+capstone_solution_file <- system.file(
+  "tutorials",
+  "qvivid-course-solutions.R",
+  package = "qvivid"
+)
+stopifnot(nzchar(capstone_solution_file))
+basename(capstone_solution_file)
+```
+
+## Capstone D: design a parity study
+
+**Question.** Across a fixed, preregistered corpus of small circuits, how
+closely do qvivid's native and reference backends agree?
+
+Design the corpus before seeing errors. Vary qubit count, depth, every standard
+gate, nonadjacent and reversed controls, custom unitaries, and normalized
+complex initial states. Save one manifest row per circuit with its seed and
+operations. For every comparison report:
+
+- norm error for each backend;
+- phase-aligned maximum amplitude error;
+- total variation distance between basis distributions; and
+- the worst case with its complete reproduction data.
+
+This capstone is about research design. Do not quietly remove a difficult case,
+change a tolerance after seeing the result, or present deterministic numerical
+extrema as confidence intervals.
+
+## Publication-quality output
+
+Save only into a path you control. During examples and checks, use R's temporary
+directory.
+
+```{r export-example}
+final_example <- example_circuit("grover-two") |>
+  simulate_quantum(record = TRUE)
+
+output_file <- tempfile(fileext = ".pdf")
+artifact <- save_quantum_plot(
+  final_example,
+  output_file,
+  view = "execution",
+  step = length(final_example$circuit$operations),
+  size = "single",
+  theme = "nature"
+)
+
+stopifnot(file.exists(artifact$path), file.info(artifact$path)$size > 0)
+unlink(artifact$path)
+```
+
+## Final review rubric
+
+Before considering a project complete, ask:
+
+- Can another R user run it from a clean session?
+- Are all basis and qubit-order conventions stated?
+- Does every central claim have an assertion, calculation, or figure behind it?
+- Are exact probabilities kept separate from sampled frequencies?
+- Are phase and global-phase equivalence handled correctly?
+- Are numerical tolerances justified and visible?
+- Does the figure remain understandable without color?
+- Are performance claims scoped to the measured machine and workload?
+- Are unsupported noise, hardware, and mid-circuit effects named as limitations?
+- Could a skeptical reader reproduce the surprising part?
+
+```{r course-completion}
+quantum_lessons()
+```
+
+The course ends here, but the work does not. A strong next step is to repeat one
+capstone with a new circuit family, write down the prediction before execution,
+and invite someone else to challenge the assumptions and reproduce the result.

@@ -24,14 +24,15 @@ require Python.
 
 ## Available today
 
-| Layer | Included in qvivid 0.1.0 |
+| Layer | Available in the current development version |
 |---|---|
 | Circuits | H, X, Y, Z, S, T, Rx, Ry, Rz, CX, CZ, SWAP, terminal measurement mapping, and custom one- or two-qubit unitaries |
 | Simulation | Exact statevectors, readable reference backend, compiled C kernels, seeded shot sampling, and gate-by-gate recording |
-| Inspection | Tidy amplitudes, probabilities, phases, counts, trajectories, reduced Bloch vectors, radii, and purities |
+| Inspection | Tidy amplitudes, probabilities, phases, counts, trajectories, state summaries, reduced density matrices, Bloch vectors, purities, and entanglement entropy |
 | Figures | Circuit, state, synchronized execution, Bloch-sphere, and Bloch-trajectory views |
 | Motion | State-evolution and Bloch-trajectory GIFs with fixed axes, camera, basis order, and typography |
 | Output | PDF, SVG, PNG, and TIFF; 89 mm and 183 mm journal-width presets; six visual themes |
+| Learning | A nine-part, executable course from the first qubit through algorithms, entanglement analysis, simulator validation, and research capstones |
 
 ## Installation
 
@@ -39,14 +40,22 @@ Install the current development version from GitHub:
 
 ```r
 install.packages("remotes")
-remotes::install_github("SanmiAndreSofa/qvivid")
+remotes::install_github(
+  "SanmiAndreSofa/qvivid",
+  dependencies = TRUE,
+  build_vignettes = TRUE
+)
 ```
 
 The GitHub version installs from source and compiles C. Windows source installs
 therefore require the version of
 [Rtools](https://cran.r-project.org/bin/windows/Rtools/) compatible with your R
-installation. `ggplot2` and `ragg` optionally enhance plotting and raster
-output. `gifski` is optional for the core package but required for GIF export.
+installation. Building the installed course also requires Pandoc plus the
+declared `knitr` and `rmarkdown` vignette tools; RStudio includes Pandoc. Use
+`build_vignettes = FALSE` only if you want the core development package without
+the installed lessons. `ggplot2` and `ragg` optionally enhance plotting and
+raster output. `gifski` is optional for the core package but required for GIF
+export.
 
 Measurement currently means terminal measurement with final-shot sampling;
 mid-circuit collapse, reset, and conditional operations remain on the roadmap.
@@ -77,6 +86,42 @@ plot_execution(result, step = 2, theme = "npj")
 The bar height is probability. Fill color is the complex phase
 `arg(ψ)`. Because the circuit was recorded, the circuit playhead and exact state
 come from the same execution step.
+
+## Learn quantum computing in R
+
+qvivid includes a complete learning path for readers with no previous quantum
+computing background. It progresses from amplitudes and the first qubit to
+interference, entanglement, measurement, Grover search, Fourier phase,
+subsystem entropy, numerical validation, and research-quality capstones.
+
+```r
+# Print the ordered course and its prerequisites.
+quantum_lessons()
+
+# Open a lesson from an installed package in an interactive R session.
+quantum_lessons("quantum-01-first-qubit", open = TRUE)
+
+# Start with a canonical circuit and inspect the factual state summary.
+first <- example_circuit("hadamard") |>
+  simulate_quantum()
+state_summary(first, qubits = 1)
+```
+
+The installed course is deliberately hands-on: every central example runs
+offline, every lesson contains prediction prompts and executable checks, and
+advanced lessons distinguish exact-state calculations from shot uncertainty
+and benchmark uncertainty. It teaches advanced **pure-state simulation
+practice** without pretending that qvivid already supplies noise models,
+mid-circuit feed-forward, error correction, or hardware execution.
+
+| Stage | Installed lessons |
+|---|---|
+| Start | [Course map](vignettes/quantum-course.Rmd) |
+| Novice | [The first qubit](vignettes/quantum-01-first-qubit.Rmd), [gates and circuits](vignettes/quantum-02-gates-circuits.Rmd) |
+| Foundation | [Phase, interference, and the Bloch sphere](vignettes/quantum-03-phase-bloch.Rmd) |
+| Intermediate | [Registers and entanglement](vignettes/quantum-04-entanglement.Rmd), [measurement and evidence](vignettes/quantum-05-measurement.Rmd) |
+| Advanced | [Quantum algorithms](vignettes/quantum-06-algorithms.Rmd), [inside the simulator](vignettes/quantum-07-simulator-lab.Rmd) |
+| Expert practice | [Capstones and research practice](vignettes/quantum-08-capstones.Rmd) |
 
 ## Visualization gallery
 
@@ -200,8 +245,10 @@ compiled backend, and both return the same result structure.
 
 Before allocation, `simulate_quantum()` estimates the state, working space,
 probability, sampling, and recorded-trajectory footprint. The default 2 GiB
-guard stops an unsafe request with a component-level estimate; users can raise
-`memory_limit_gib` explicitly after confirming that the machine has capacity.
+guard rejects a request when this modeled component estimate exceeds the limit.
+It is a pre-allocation heuristic, not a calibrated upper bound on process
+resident memory; users can raise `memory_limit_gib` explicitly after confirming
+that the machine has capacity.
 
 See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for benchmarks and implementation
 notes, and [docs/ROADMAP.md](docs/ROADMAP.md) for planned backends.
@@ -240,6 +287,7 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Documentation
 
+- [Complete quantum-computing course](vignettes/quantum-course.Rmd)
 - [Getting started and 0.1.x compatibility](vignettes/getting-started.Rmd)
 - [Product vision](docs/PRODUCT_VISION.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -285,10 +333,10 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Project status
 
-`qvivid` 0.1.0 is a release candidate that provides the complete simulation and
-visualization workflow described above. Its release workflow checks Linux,
-macOS, Windows, R-devel, and R 4.2. The documented 0.1.x API and data structures
-will remain compatible throughout the series. Noise models, additional
+`qvivid` 0.1.0 is the initial release candidate. The current 0.1.0.9000
+development tree adds the complete learning system described above while
+preserving the documented 0.1.x API and data structures. The release workflow
+checks Linux, macOS, Windows, R-devel, and R 4.2. Noise models, additional
 simulation engines, and remote hardware support are planned. Bug reports,
 reproducible examples, visual test cases, and performance benchmarks are
 welcome.
