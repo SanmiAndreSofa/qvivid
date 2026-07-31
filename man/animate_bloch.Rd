@@ -35,11 +35,20 @@ Reduces a selected qubit at every recorded execution step, renders consistent
 Bloch-sphere frames, and encodes them with the optional \code{gifski} package.
 }
 \examples{
-\dontrun{
-result <- quantum_circuit(1) |>
-  gate_h(1) |>
-  gate_rz(1, pi / 2) |>
-  simulate_quantum(record = TRUE)
-animate_bloch(result, "bloch.gif", qubit = 1, theme = "npj")
+if (requireNamespace("gifski", quietly = TRUE)) {
+  local({
+    gif_file <- tempfile(fileext = ".gif")
+    on.exit(unlink(gif_file), add = TRUE)
+    result <- quantum_circuit(1L) |>
+      gate_h(1L) |>
+      simulate_quantum(backend = "reference", record = TRUE)
+    animate_bloch(
+      result,
+      gif_file,
+      width = 240L,
+      height = 240L,
+      progress = FALSE
+    )
+  })
 }
 }

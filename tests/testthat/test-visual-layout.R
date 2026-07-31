@@ -13,56 +13,59 @@ test_that("quantum notation is device-safe plotmath", {
 test_that("Bloch annotation boxes stay outside the sphere and do not collide", {
   output <- tempfile(fileext = ".pdf")
   grDevices::pdf(output, width = 3.5, height = 3.5, pointsize = 7)
-  on.exit({
-    if (grDevices::dev.cur() > 1L) grDevices::dev.off()
-  }, add = TRUE)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
 
-  for (view in c("perspective", "xy", "xz", "yz")) {
-    graphics::par(mar = c(3.25, 1.05, 3.65, 1.05), family = "sans")
-    graphics::plot.new()
-    graphics::plot.window(
-      xlim = c(-1.48, 1.48),
-      ylim = c(-1.34, 1.34),
-      xaxs = "i",
-      yaxs = "i",
-      asp = 1
-    )
-    bounds <- graphics::par("usr")
-    layout <- .qv_bloch_label_layout(
-      view,
-      cex = qv_palette("nature")$label_cex,
-      xlim = bounds[1:2],
-      ylim = bounds[3:4]
-    )
-    expect_length(layout, if (view == "perspective") 6L else 4L)
+  local({
+    old_parameters <- graphics::par(no.readonly = TRUE)
+    on.exit(graphics::par(old_parameters), add = TRUE)
+    for (view in c("perspective", "xy", "xz", "yz")) {
+      graphics::par(mar = c(3.25, 1.05, 3.65, 1.05), family = "sans")
+      graphics::plot.new()
+      graphics::plot.window(
+        xlim = c(-1.48, 1.48),
+        ylim = c(-1.34, 1.34),
+        xaxs = "i",
+        yaxs = "i",
+        asp = 1
+      )
+      bounds <- graphics::par("usr")
+      layout <- .qv_bloch_label_layout(
+        view,
+        cex = qv_palette("nature")$label_cex,
+        xlim = bounds[1:2],
+        ylim = bounds[3:4]
+      )
+      expect_length(layout, if (view == "perspective") 6L else 4L)
 
-    for (placement in layout) {
-      expect_gte(sqrt(placement$x^2 + placement$y^2), 1.06)
-      expect_gte(placement$bbox[["left"]], bounds[[1L]])
-      expect_lte(placement$bbox[["right"]], bounds[[2L]])
-      expect_gte(placement$bbox[["bottom"]], bounds[[3L]])
-      expect_lte(placement$bbox[["top"]], bounds[[4L]])
-    }
-    if (length(layout) > 1L) {
-      pairs <- utils::combn(seq_along(layout), 2L)
-      for (column in seq_len(ncol(pairs))) {
-        expect_false(.qv_boxes_overlap(
-          layout[[pairs[1L, column]]]$bbox,
-          layout[[pairs[2L, column]]]$bbox
-        ))
+      for (placement in layout) {
+        expect_gte(sqrt(placement$x^2 + placement$y^2), 1.06)
+        expect_gte(placement$bbox[["left"]], bounds[[1L]])
+        expect_lte(placement$bbox[["right"]], bounds[[2L]])
+        expect_gte(placement$bbox[["bottom"]], bounds[[3L]])
+        expect_lte(placement$bbox[["top"]], bounds[[4L]])
+      }
+      if (length(layout) > 1L) {
+        pairs <- utils::combn(seq_along(layout), 2L)
+        for (column in seq_len(ncol(pairs))) {
+          expect_false(.qv_boxes_overlap(
+            layout[[pairs[1L, column]]]$bbox,
+            layout[[pairs[2L, column]]]$bbox
+          ))
+        }
       }
     }
-  }
-  expect_error(
-    .qv_bloch_label_layout(
-      "perspective",
-      cex = 5,
-      xlim = c(-1.48, 1.48),
-      ylim = c(-1.34, 1.34)
-    ),
-    "without overlap"
-  )
-  grDevices::dev.off()
+    expect_error(
+      .qv_bloch_label_layout(
+        "perspective",
+        cex = 5,
+        xlim = c(-1.48, 1.48),
+        ylim = c(-1.34, 1.34)
+      ),
+      "without overlap"
+    )
+  })
+  grDevices::dev.off(device)
   expect_gt(file.info(output)$size, 0)
 })
 
@@ -79,9 +82,8 @@ test_that("perspective Bloch trails split between rear and front hemispheres", {
 test_that("gate labels fit their measured boxes", {
   output <- tempfile(fileext = ".pdf")
   grDevices::pdf(output, width = 6, height = 3, pointsize = 8)
-  on.exit({
-    if (grDevices::dev.cur() > 1L) grDevices::dev.off()
-  }, add = TRUE)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
   graphics::plot.new()
   graphics::plot.window(c(0, 4), c(0, 2))
 
@@ -122,15 +124,14 @@ test_that("gate labels fit their measured boxes", {
     geometry <- .qv_gate_box_geometry(label, palette)
     expect_lte(geometry$label_width, 2 * geometry$half_width)
   }
-  grDevices::dev.off()
+  grDevices::dev.off(device)
 })
 
 test_that("oversized mathematical titles fail before they can clip", {
   output <- tempfile(fileext = ".pdf")
   grDevices::pdf(output, width = 3.5, height = 2.5, pointsize = 7)
-  on.exit({
-    if (grDevices::dev.cur() > 1L) grDevices::dev.off()
-  }, add = TRUE)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
   graphics::plot.new()
   graphics::plot.window(c(0, 1), c(0, 1))
   long_title <- as.expression(substitute(
@@ -141,7 +142,35 @@ test_that("oversized mathematical titles fail before they can clip", {
     .qv_title(long_title, NULL, qv_palette("nature")),
     "too wide"
   )
-  grDevices::dev.off()
+  grDevices::dev.off(device)
+})
+
+test_that("Bloch plotting preserves user graphics state", {
+  output <- tempfile(fileext = ".pdf")
+  grDevices::pdf(output, width = 4, height = 4, pointsize = 9)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
+  local({
+    old_parameters <- graphics::par(no.readonly = TRUE)
+    on.exit(graphics::par(old_parameters), add = TRUE)
+    graphics::par(
+      bg = "white",
+      fg = "purple",
+      col.main = "orange",
+      family = "serif",
+      mar = c(2, 3, 4, 5),
+      xaxs = "r",
+      yaxs = "r"
+    )
+    tracked <- c("bg", "fg", "col.main", "family", "mar", "xaxs", "yaxs")
+    before <- graphics::par(tracked)
+
+    plot_bloch(c(1, 1i) / sqrt(2), theme = "npj")
+
+    expect_identical(grDevices::dev.cur(), device)
+    expect_equal(graphics::par(tracked), before)
+  })
+  grDevices::dev.off(device)
 })
 
 test_that("animation state scaffold is fixed across every frame", {
@@ -205,8 +234,10 @@ test_that("compact devices render every visual family", {
       res = 120,
       pointsize = 8
     )
+    device <- grDevices::dev.cur()
+    on.exit(close_qvivid_test_device(device), add = TRUE)
     case$draw()
-    grDevices::dev.off()
+    grDevices::dev.off(device)
     expect_gt(file.info(output)$size, 0)
   }
 })
@@ -216,9 +247,11 @@ test_that("every visual preset renders a complete state figure", {
   for (theme in c("nature", "npj", "colorblind", "dark", "light", "mono")) {
     output <- tempfile(fileext = ".png")
     grDevices::png(output, width = 480, height = 320, res = 120, pointsize = 8)
+    device <- grDevices::dev.cur()
+    on.exit(close_qvivid_test_device(device), add = TRUE)
     tryCatch(
       plot_state(state, theme = theme, engine = "base"),
-      finally = grDevices::dev.off()
+      finally = close_qvivid_test_device(device)
     )
     expect_gt(file.info(output)$size, 0)
   }
@@ -240,8 +273,10 @@ test_that("ggplot state figures use the same mathematical notation contract", {
 
   output <- tempfile(fileext = ".png")
   grDevices::png(output, width = 480, height = 320, res = 120, pointsize = 8)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
   print(figure)
-  grDevices::dev.off()
+  grDevices::dev.off(device)
   expect_gt(file.info(output)$size, 0)
 })
 
@@ -257,9 +292,7 @@ test_that("ragg devices honor qvivid point sizes when available", {
     background = "white",
     pointsize = 7
   )
-  on.exit({
-    if (device %in% grDevices::dev.list()) grDevices::dev.off(device)
-  }, add = TRUE)
+  on.exit(close_qvivid_test_device(device), add = TRUE)
   expect_equal(graphics::par("ps"), 7)
   expect_lt(graphics::par("csi"), 0.15)
   graphics::plot.new()

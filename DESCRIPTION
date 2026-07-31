@@ -1,6 +1,6 @@
 Package: qvivid
 Title: Fast Quantum Simulation and Vivid Visualizations
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: c(
     person(
       given = c("Sanmi", "(Oluwasanmi)"),
@@ -10,10 +10,12 @@ Authors@R: c(
     )
   )
 Description: Builds, simulates, inspects, and animates gate-based quantum
-    circuits in R. The package provides reference and compiled statevector
-    backends, reproducible shot sampling, circuit diagrams, phase-aware state
-    plots, reduced-state Bloch spheres, journal-sized figure export, and
-    animated trajectories.
+    circuits. The package provides a readable reference implementation and
+    compiled state-vector kernels, reproducible shot sampling, circuit
+    diagrams, phase-aware state plots, reduced-state Bloch spheres,
+    journal-sized figure export, and animated trajectories. For background on
+    the implemented methods, see Nielsen and Chuang (2010,
+    ISBN:9781107002173).
 License: MIT + file LICENSE
 URL: https://github.com/SanmiAndreSofa/qvivid
 BugReports: https://github.com/SanmiAndreSofa/qvivid/issues

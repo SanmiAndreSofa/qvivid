@@ -27,7 +27,6 @@
       type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
     )
   }
-  graphics::par(ps = pointsize)
   grDevices::dev.cur()
 }
 
@@ -134,6 +133,24 @@
 #' @param loop Repeat the GIF indefinitely.
 #' @param progress Display encoder progress in interactive sessions.
 #' @return A `qv_animation` object containing the normalized output path.
+#' @examples
+#' if (requireNamespace("gifski", quietly = TRUE)) {
+#'   local({
+#'     gif_file <- tempfile(fileext = ".gif")
+#'     on.exit(unlink(gif_file), add = TRUE)
+#'     result <- quantum_circuit(1L) |>
+#'       gate_h(1L) |>
+#'       simulate_quantum(backend = "reference", record = TRUE)
+#'     animate_state(
+#'       result,
+#'       gif_file,
+#'       width = 240L,
+#'       height = 240L,
+#'       include_circuit = FALSE,
+#'       progress = FALSE
+#'     )
+#'   })
+#' }
 #' @export
 animate_state <- function(
     result,
@@ -303,6 +320,23 @@ animate_state <- function(
 #' @param loop Repeat the GIF indefinitely.
 #' @param progress Display encoder progress in interactive sessions.
 #' @return A `qv_animation` object containing the normalized output path.
+#' @examples
+#' if (requireNamespace("gifski", quietly = TRUE)) {
+#'   local({
+#'     gif_file <- tempfile(fileext = ".gif")
+#'     on.exit(unlink(gif_file), add = TRUE)
+#'     result <- quantum_circuit(1L) |>
+#'       gate_h(1L) |>
+#'       simulate_quantum(backend = "reference", record = TRUE)
+#'     animate_bloch(
+#'       result,
+#'       gif_file,
+#'       width = 240L,
+#'       height = 240L,
+#'       progress = FALSE
+#'     )
+#'   })
+#' }
 #' @export
 animate_bloch <- function(
     result,

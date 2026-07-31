@@ -54,9 +54,10 @@ The journal presets follow Nature's public final-figure widths of 89 mm and
 183 mm. PDF and SVG preserve vector artwork; PNG and TIFF default to 450 dpi.
 }
 \examples{
-result <- quantum_circuit(1) |>
-  gate_h(1) |>
+result <- quantum_circuit(1L) |>
+  gate_h(1L) |>
   simulate_quantum(backend = "reference")
 file <- tempfile(fileext = ".pdf")
 save_quantum_plot(result, file, view = "state", size = "single")
+invisible(unlink(file))
 }

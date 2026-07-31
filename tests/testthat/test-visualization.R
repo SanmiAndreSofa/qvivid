@@ -7,23 +7,29 @@ test_that("base state and circuit plots render", {
 
   state_file <- tempfile(fileext = ".pdf")
   grDevices::pdf(state_file)
+  state_device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(state_device), add = TRUE)
   expect_invisible(plot_state(result, engine = "base"))
-  grDevices::dev.off()
+  close_qvivid_test_device(state_device)
   expect_gt(file.info(state_file)$size, 0)
 
   circuit_file <- tempfile(fileext = ".pdf")
   grDevices::pdf(circuit_file)
+  circuit_device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(circuit_device), add = TRUE)
   expect_invisible(plot_circuit(circuit, highlight = 2))
-  grDevices::dev.off()
+  close_qvivid_test_device(circuit_device)
   expect_gt(file.info(circuit_file)$size, 0)
 
   execution_file <- tempfile(fileext = ".pdf")
   grDevices::pdf(execution_file, width = 8, height = 7)
+  execution_device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(execution_device), add = TRUE)
   expect_invisible(plot_execution(
     simulate_quantum(circuit, backend = "reference", record = TRUE),
     step = 2
   ))
-  grDevices::dev.off()
+  close_qvivid_test_device(execution_device)
   expect_gt(file.info(execution_file)$size, 0)
 })
 
@@ -60,9 +66,8 @@ test_that("state plot defaults have an installation-independent contract", {
     simulate_quantum(backend = "reference")
   output <- tempfile(fileext = ".pdf")
   grDevices::pdf(output)
-  on.exit({
-    if (grDevices::dev.cur() > 1L) grDevices::dev.off()
-  }, add = TRUE)
+  device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(device), add = TRUE)
 
   direct <- withVisible(plot_state(result))
   expect_false(direct$visible)
@@ -76,7 +81,7 @@ test_that("state plot defaults have an installation-independent contract", {
   expect_false(compatible$visible)
   expect_s3_class(compatible$value, "data.frame")
 
-  grDevices::dev.off()
+  close_qvivid_test_device(device)
   expect_gt(file.info(output)$size, 0)
 })
 

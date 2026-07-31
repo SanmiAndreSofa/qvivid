@@ -1,3 +1,14 @@
+# qvivid 0.1.1
+
+## CRAN resubmission
+
+- Revised the package description and added a reference for the implemented
+  quantum-computing methods.
+- Made the animation examples executable when their optional dependency is
+  available.
+- Removed redundant graphics-parameter changes and strengthened restoration
+  of graphics parameters and devices.
+
 # qvivid 0.1.0
 
 ## Simulation

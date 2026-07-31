@@ -47,14 +47,18 @@ test_that("Bloch sphere and trajectory plots render", {
 
   output <- tempfile(fileext = ".pdf")
   grDevices::pdf(output, width = 5, height = 5)
+  output_device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(output_device), add = TRUE)
   expect_invisible(plot_bloch(result, qubit = 1, trajectory = TRUE))
-  grDevices::dev.off()
+  close_qvivid_test_device(output_device)
   expect_gt(file.info(output)$size, 0)
 
   planar <- tempfile(fileext = ".pdf")
   grDevices::pdf(planar, width = 5, height = 5)
+  planar_device <- grDevices::dev.cur()
+  on.exit(close_qvivid_test_device(planar_device), add = TRUE)
   expect_invisible(plot_bloch(trajectory_bloch(result), view = "xz", theme = "npj"))
-  grDevices::dev.off()
+  close_qvivid_test_device(planar_device)
   expect_gt(file.info(planar)$size, 0)
 })
 

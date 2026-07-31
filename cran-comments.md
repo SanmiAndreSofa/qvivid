@@ -1,34 +1,24 @@
 ## Test environments
 
-* GitHub Actions, Ubuntu 24.04.4 LTS, R Under development (unstable)
-  (2026-06-21 r90185)
-* GitHub Actions, Ubuntu 24.04.4 LTS, R 4.6.1 (2026-06-24)
-* GitHub Actions, Microsoft Windows Server 2025,
-  R 4.6.1 (2026-06-24 ucrt)
-* GitHub Actions, macOS 26.4 (arm64), R 4.6.1 (2026-06-24)
-* GitHub Actions, Ubuntu 22.04.5 LTS, R 4.2.3 (2023-03-15)
+Preflight results for the exact `qvivid_0.1.1.tar.gz` source archive will be
+recorded here after it is built and checked.
 
 ## R CMD check results
 
-The `qvivid_0.1.0.tar.gz` source tarball was built with the current R
-release. That exact tarball completed the full technical
-`R CMD check --as-cran` with R-devel with:
-
-0 errors | 0 warnings | 0 notes
-
-A separate CRAN incoming feasibility check on the same source tarball
-reported:
-
-0 errors | 0 warnings | 1 note
-
-* New submission
-
-No other incoming diagnostics were reported. The cross-platform checks
-completed with `Status: OK` on all five test environments.
+Pending checks of the exact `qvivid_0.1.1.tar.gz` source archive.
 
 ## Submission notes
 
-This is the first submission of qvivid.
+This is a resubmission. In response to the reviewer's comments:
+
+* Revised the Description to remove the redundant phrase "in R", replace
+  specialist terms flagged by the spell check, and cite Nielsen and Chuang
+  (2010, ISBN:9781107002173).
+* Replaced `\dontrun{}` around animation examples with executable examples
+  guarded by an optional-dependency check.
+* Removed redundant `par()` changes from animation and figure-export code.
+* Made restoration of graphics parameters unconditional and strengthened
+  graphics-device cleanup throughout the tests.
 
 ## Downstream dependencies
 

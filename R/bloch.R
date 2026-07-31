@@ -445,12 +445,9 @@ trajectory_bloch <- function(result, qubit = 1L) {
     palette,
     view,
     main,
-    subtitle,
-    restore_par = TRUE) {
-  if (isTRUE(restore_par)) {
-    old_parameters <- graphics::par(no.readonly = TRUE)
-    on.exit(graphics::par(old_parameters), add = TRUE)
-  }
+    subtitle) {
+  old_parameters <- graphics::par(no.readonly = TRUE)
+  on.exit(graphics::par(old_parameters), add = TRUE)
   graphics::par(
     bg = palette$background,
     fg = palette$foreground,
@@ -695,8 +692,7 @@ plot_bloch <- function(
     qv_palette(theme),
     view,
     main,
-    subtitle,
-    restore_par = TRUE
+    subtitle
   )
 }
 

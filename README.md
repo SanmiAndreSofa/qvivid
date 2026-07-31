@@ -24,7 +24,7 @@ require Python.
 
 ## Available today
 
-| Layer | Included in qvivid 0.1.0 |
+| Layer | Included in qvivid 0.1.1 |
 |---|---|
 | Circuits | H, X, Y, Z, S, T, Rx, Ry, Rz, CX, CZ, SWAP, terminal measurement mapping, and custom one- or two-qubit unitaries |
 | Simulation | Exact statevectors, readable reference backend, compiled C kernels, seeded shot sampling, and gate-by-gate recording |
@@ -285,7 +285,7 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Project status
 
-`qvivid` 0.1.0 is a release candidate that provides the complete simulation and
+`qvivid` 0.1.1 is a release candidate that provides the complete simulation and
 visualization workflow described above. Its release workflow checks Linux,
 macOS, Windows, R-devel, and R 4.2. The documented 0.1.x API and data structures
 will remain compatible throughout the series. Noise models, additional

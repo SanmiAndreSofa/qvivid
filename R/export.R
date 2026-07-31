@@ -198,6 +198,13 @@
 #' @param main,subtitle Optional figure title and subtitle.
 #' @param overwrite Replace an existing destination.
 #' @return A `qv_export` object describing the created file.
+#' @examples
+#' result <- quantum_circuit(1L) |>
+#'   gate_h(1L) |>
+#'   simulate_quantum(backend = "reference")
+#' file <- tempfile(fileext = ".pdf")
+#' save_quantum_plot(result, file, view = "state", size = "single")
+#' invisible(unlink(file))
 #' @export
 save_quantum_plot <- function(
     x,
@@ -290,7 +297,6 @@ save_quantum_plot <- function(
     palette$base_size
   )
   device_open <- TRUE
-  graphics::par(ps = palette$base_size)
   on.exit({
     if (isTRUE(device_open) && device %in% grDevices::dev.list()) {
       grDevices::dev.off(device)

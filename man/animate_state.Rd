@@ -37,11 +37,21 @@ Renders a gate-by-gate probability and phase trajectory and encodes it with the
 optional \code{gifski} package.
 }
 \examples{
-\dontrun{
-result <- quantum_circuit(1) |>
-  gate_h(1) |>
-  measure_all() |>
-  simulate_quantum(record = TRUE)
-animate_state(result, "hadamard.gif")
+if (requireNamespace("gifski", quietly = TRUE)) {
+  local({
+    gif_file <- tempfile(fileext = ".gif")
+    on.exit(unlink(gif_file), add = TRUE)
+    result <- quantum_circuit(1L) |>
+      gate_h(1L) |>
+      simulate_quantum(backend = "reference", record = TRUE)
+    animate_state(
+      result,
+      gif_file,
+      width = 240L,
+      height = 240L,
+      include_circuit = FALSE,
+      progress = FALSE
+    )
+  })
 }
 }
