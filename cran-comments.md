@@ -1,11 +1,23 @@
 ## Test environments
 
-Preflight results for the exact `qvivid_0.1.1.tar.gz` source archive will be
-recorded here after it is built and checked.
+* Ubuntu 24.04.4 LTS, R-devel (2026-06-21 r90185),
+  x86_64-pc-linux-gnu
+* Ubuntu latest, R-release
+* Ubuntu 22.04, R 4.2
+* Windows latest, R-release
+* macOS latest, R-release
 
 ## R CMD check results
 
-Pending checks of the exact `qvivid_0.1.1.tar.gz` source archive.
+The exact `qvivid_0.1.1.tar.gz` source archive was built with R-release and
+checked with R-devel using `R CMD check --as-cran`: 0 errors, 0 warnings,
+0 notes. Its SHA-256 checksum is
+`7aa0229e614451680c6e127315969fcc62d2e3bf2447fecd6195858894d59760`.
+
+The CRAN incoming feasibility check reported 0 errors, 0 warnings, and the
+single expected note for a new submission. Cross-platform checks also returned
+`Status: OK` on Ubuntu R-release, Ubuntu R-devel, Ubuntu R 4.2, Windows
+R-release, and macOS R-release.
 
 ## Submission notes
 
