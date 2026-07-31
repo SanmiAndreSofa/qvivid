@@ -45,8 +45,8 @@ if (requireNamespace("gifski", quietly = TRUE)) {
     animate_bloch(
       result,
       gif_file,
-      width = 240L,
-      height = 240L,
+      width = 320L,
+      height = 320L,
       progress = FALSE
     )
   })
