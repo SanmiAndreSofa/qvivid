@@ -163,8 +163,10 @@ jobs:
           tarball="${tarballs[0]}"
           cd "$source_dir"
           sha256sum --check "${checksums[0]}"
-          tar -tzf "$tarball" | grep -Fxq 'qvivid/.aspell/defaults.R'
-          tar -tzf "$tarball" | grep -Fxq 'qvivid/.aspell/qvivid.rds'
+          tar_contents="$RUNNER_TEMP/qvivid-tar-contents.txt"
+          tar -tzf "$tarball" > "$tar_contents"
+          grep -Fxq 'qvivid/.aspell/defaults.R' "$tar_contents"
+          grep -Fxq 'qvivid/.aspell/qvivid.rds' "$tar_contents"
           cp "$tarball" "$GITHUB_WORKSPACE/_cran_artifacts/"
           cp "${checksums[0]}" "$GITHUB_WORKSPACE/_cran_artifacts/"
           echo "QVV_TARBALL=$tarball" >> "$GITHUB_ENV"
