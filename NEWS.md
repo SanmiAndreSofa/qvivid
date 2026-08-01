@@ -1,3 +1,14 @@
+# qvivid 0.1.2
+
+## CRAN resubmission
+
+- Added a package-specific spelling dictionary for the cited author name in
+  the Description.
+- Strengthened release preflight checks to exercise CRAN's incoming spelling
+  checks and require a current R-devel build.
+- Made no changes to runtime behavior, the public API, numerical results,
+  plotting, or native code.
+
 # qvivid 0.1.1
 
 ## CRAN resubmission

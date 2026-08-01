@@ -78,6 +78,8 @@ jobs:
     name: R-devel exact-tarball preflight
     needs: build-source
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/r-hub/containers/ubuntu-clang:latest
     timeout-minutes: 60
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -96,33 +98,42 @@ jobs:
           name: qvivid-source-${{ github.sha }}
           path: ${{ runner.temp }}/qvivid-source
 
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: devel
-          use-public-rspm: true
-
-      - uses: r-lib/actions/setup-pandoc@v2
-
-      - uses: r-lib/actions/setup-tinytex@v2
-
-      - name: Install TeX index tool
+      - name: Require current R-devel
         shell: bash
         run: |
           set -euo pipefail
-          tlmgr update --self
-          tlmgr install makeindex
+          Rscript --vanilla - <<'RS'
+          if (!identical(R.version$status, "Under development (unstable)")) {
+            stop("CRAN preflight requires R-devel.")
+          }
+          build_date <- as.Date(sprintf(
+            "%s-%s-%s",
+            R.version$year,
+            R.version$month,
+            R.version$day
+          ))
+          age <- as.integer(Sys.Date() - build_date)
+          cat(R.version.string, "\n", sep = "")
+          if (length(age) != 1L || is.na(age) || age > 7L) {
+            stop(sprintf(
+              "R-devel build is %s days old; require 7 days or newer.",
+              age
+            ))
+          }
+          RS
 
-      - name: Install HTML validation tool
+      - name: Install system check tools
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install --yes tidy
+          apt-get update
+          apt-get install --yes aspell aspell-en tidy
 
       - name: Install package and check dependencies
-        uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          extra-packages: any::rcmdcheck
-          needs: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          R -q -e 'pak::pkg_install(c("deps::.", "any::rcmdcheck"), dependencies = TRUE)'
 
       - name: Verify the exact R-release source tarball
         shell: bash
@@ -152,6 +163,10 @@ jobs:
           tarball="${tarballs[0]}"
           cd "$source_dir"
           sha256sum --check "${checksums[0]}"
+          tar_contents="$RUNNER_TEMP/qvivid-tar-contents.txt"
+          tar -tzf "$tarball" > "$tar_contents"
+          grep -Fxq 'qvivid/.aspell/defaults.R' "$tar_contents"
+          grep -Fxq 'qvivid/.aspell/qvivid.rds' "$tar_contents"
           cp "$tarball" "$GITHUB_WORKSPACE/_cran_artifacts/"
           cp "${checksums[0]}" "$GITHUB_WORKSPACE/_cran_artifacts/"
           echo "QVV_TARBALL=$tarball" >> "$GITHUB_ENV"
@@ -229,6 +244,8 @@ jobs:
         env:
           _R_CHECK_CRAN_INCOMING_: "true"
           _R_CHECK_CRAN_INCOMING_REMOTE_: "true"
+          _R_CHECK_CRAN_INCOMING_USE_ASPELL_: "true"
+          _R_ASPELL_USE_DEFAULTS_FOR_PACKAGE_DESCRIPTION_: "true"
         shell: bash
         run: |
           set -uo pipefail
