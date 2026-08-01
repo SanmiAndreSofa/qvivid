@@ -106,9 +106,15 @@ jobs:
           if (!identical(R.version$status, "Under development (unstable)")) {
             stop("CRAN preflight requires R-devel.")
           }
-          age <- as.integer(Sys.Date() - as.Date(R.version$date))
+          build_date <- as.Date(sprintf(
+            "%s-%s-%s",
+            R.version$year,
+            R.version$month,
+            R.version$day
+          ))
+          age <- as.integer(Sys.Date() - build_date)
           cat(R.version.string, "\n", sep = "")
-          if (is.na(age) || age > 7L) {
+          if (length(age) != 1L || is.na(age) || age > 7L) {
             stop(sprintf(
               "R-devel build is %s days old; require 7 days or newer.",
               age
