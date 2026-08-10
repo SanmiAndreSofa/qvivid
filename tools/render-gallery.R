@@ -33,7 +33,7 @@ render_gallery_png <- function(
     res = resolution,
     pointsize = pointsize,
     bg = palette$background,
-    type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+    type = getOption("bitmapType")
   )
   device_number <- grDevices::dev.cur()
   on.exit({

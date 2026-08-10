@@ -13,7 +13,7 @@
     res = 120,
     pointsize = pointsize,
     bg = palette$background,
-    type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+    type = getOption("bitmapType")
   )
   grDevices::dev.cur()
 }

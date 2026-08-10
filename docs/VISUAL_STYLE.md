@@ -102,8 +102,9 @@ endorsement by or affiliation with Nature Portfolio journals. The `npj` preset
 is described as npj-inspired because individual journals do not share one
 universal data palette.
 
-Raster output and GIF frames use base R devices, with Cairo rendering when it
-is available. PDF and SVG preserve vector geometry, although the installed
+Raster output and GIF frames use base R devices and the bitmap backend
+configured for the R build (for example, Quartz on macOS or Cairo on typical
+Linux builds). PDF and SVG preserve vector geometry, although the installed
 device and font stack determine whether text remains editable text or becomes
 vector outlines.
 

@@ -133,19 +133,25 @@
       res = dpi,
       pointsize = pointsize,
       bg = background,
-      type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+      type = getOption("bitmapType")
     ),
-    tiff = grDevices::tiff(
-      file,
-      width = width_in,
-      height = height_in,
-      units = "in",
-      res = dpi,
-      compression = "lzw",
-      pointsize = pointsize,
-      bg = background,
-      type = if (isTRUE(capabilities("cairo"))) "cairo" else getOption("bitmapType")
-    )
+    tiff = {
+      bitmap_type <- getOption("bitmapType")
+      device_args <- list(
+        filename = file,
+        width = width_in,
+        height = height_in,
+        units = "in",
+        res = dpi,
+        pointsize = pointsize,
+        bg = background,
+        type = bitmap_type
+      )
+      if (!identical(bitmap_type, "quartz")) {
+        device_args$compression <- "lzw"
+      }
+      do.call(grDevices::tiff, device_args)
+    }
   )
   grDevices::dev.cur()
 }
