@@ -75,7 +75,7 @@ jobs:
           retention-days: 30
 
   sanitizers:
-    name: ${{ matrix.label }} exact-tarball check
+    name: ${{ matrix.job_name }}
     needs: build-source
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -84,13 +84,19 @@ jobs:
       matrix:
         include:
           - label: clang-ASAN
+            job_name: clang-ASAN exact-tarball check
             expect: asan
+            mode: check
             image: ghcr.io/r-hub/containers/clang-asan@sha256:1c213ded240fb5c3e303ae612d76cc0d3c5036cea33cd941f042c2f742317b77
           - label: clang-UBSAN
+            job_name: clang-UBSAN exact-tarball check
             expect: ubsan
+            mode: check
             image: ghcr.io/r-hub/containers/clang-ubsan@sha256:6663a345f72073ae21e1a8ec90d1ad1015842e839ac5308d3f1ab7036ca23e4e
           - label: gcc-ASAN-UBSAN
+            job_name: gcc-ASAN-UBSAN exact-tarball native sanitizer smoke
             expect: both
+            mode: native-smoke
             image: ghcr.io/r-hub/containers/gcc-asan@sha256:4adc0c1858d34312c48a842fe56acef1e747ecab9ad8acf669d2a2fee897bf65
     container:
       image: ${{ matrix.image }}
@@ -136,6 +142,7 @@ jobs:
           done
 
       - name: Install package check dependencies
+        if: matrix.mode == 'check'
         shell: bash
         run: |
           set -euo pipefail
@@ -156,6 +163,7 @@ jobs:
           RS
 
       - name: Run the complete check under the sanitizer
+        if: matrix.mode == 'check'
         shell: bash
         run: |
           set -uo pipefail
@@ -184,7 +192,7 @@ jobs:
           exit 0
 
       - name: Require a clean sanitizer result
-        if: always()
+        if: matrix.mode == 'check' && always()
         shell: bash
         run: |
           set -euo pipefail
@@ -237,13 +245,308 @@ jobs:
           cat "$check_log"
           exit "$failed"
 
+      - name: Install and exercise native kernels under the sanitizer
+        if: matrix.mode == 'native-smoke'
+        shell: bash
+        run: |
+          set -uo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          native_lib="$RUNNER_TEMP/qvivid-native-library"
+          install_log="$source_dir/${{ matrix.label }}-install.log"
+          smoke_log="$source_dir/${{ matrix.label }}-native-smoke.log"
+          mapfile -t tarballs < <(
+            find "$source_dir" -maxdepth 1 -type f -name 'qvivid_*.tar.gz' -print
+          )
+          if [[ "${#tarballs[@]}" -ne 1 ]]; then
+            echo "Expected exactly one qvivid source archive." >&2
+            exit 1
+          fi
+          mkdir -p "$native_lib"
+          if find "$native_lib" -mindepth 1 -print -quit | grep -q .; then
+            echo "The native sanitizer library is not empty: $native_lib" >&2
+            exit 1
+          fi
+
+          set +e
+          R CMD INSTALL \
+            --preclean \
+            --clean \
+            --library="$native_lib" \
+            "${tarballs[0]}" 2>&1 | tee "$install_log"
+          install_exit="${PIPESTATUS[0]}"
+          set -e
+
+          smoke_exit="missing"
+          if [[ "$install_exit" -eq 0 ]]; then
+            set +e
+            QVIVID_NATIVE_LIB="$native_lib" R_LIBS_USER="$native_lib" \
+              Rscript --vanilla - <<'RS' 2>&1 | tee "$smoke_log"
+          suppressPackageStartupMessages(library(qvivid))
+
+          loaded_path <- normalizePath(find.package("qvivid"), mustWork = TRUE)
+          expected_path <- normalizePath(
+            file.path(Sys.getenv("QVIVID_NATIVE_LIB"), "qvivid"),
+            mustWork = TRUE
+          )
+          if (!identical(loaded_path, expected_path)) {
+            stop(
+              sprintf("qvivid loaded from %s instead of %s.", loaded_path, expected_path),
+              call. = FALSE
+            )
+          }
+          if (packageVersion("qvivid") != package_version("0.1.3")) {
+            stop("The native sanitizer smoke loaded the wrong qvivid version.", call. = FALSE)
+          }
+
+          random_state <- function(size) {
+            state <- complex(real = rnorm(size), imaginary = rnorm(size))
+            state / sqrt(sum(Mod(state)^2))
+          }
+          random_unitary <- function(size) {
+            candidate <- matrix(
+              complex(real = rnorm(size^2), imaginary = rnorm(size^2)),
+              nrow = size
+            )
+            qr.Q(qr(candidate))
+          }
+          require_agreement <- function(circuit, initial_state, label) {
+            original_state <- initial_state + 0i
+            native_result <- simulate_quantum(
+              circuit,
+              initial_state = initial_state,
+              backend = "native",
+              record = TRUE
+            )
+            if (!identical(initial_state, original_state)) {
+              stop(sprintf("Initial state was mutated for %s.", label), call. = FALSE)
+            }
+            reference_result <- simulate_quantum(
+              circuit,
+              initial_state = initial_state,
+              backend = "reference",
+              record = TRUE
+            )
+            if (!identical(native_result$backend, "native")) {
+              stop(sprintf("Native backend was not used for %s.", label), call. = FALSE)
+            }
+            native <- native_result$state
+            reference <- reference_result$state
+            difference <- max(Mod(native - reference))
+            if (!is.finite(difference) || difference > 2e-12) {
+              stop(
+                sprintf("Native/reference mismatch for %s: %.17g", label, difference),
+                call. = FALSE
+              )
+            }
+            probability_difference <- max(abs(
+              native_result$probabilities - reference_result$probabilities
+            ))
+            if (!is.finite(probability_difference) || probability_difference > 4e-12) {
+              stop(
+                sprintf(
+                  "Native/reference probability mismatch for %s: %.17g",
+                  label,
+                  probability_difference
+                ),
+                call. = FALSE
+              )
+            }
+            if (length(native_result$trajectory) != length(reference_result$trajectory)) {
+              stop(sprintf("Trajectory length mismatch for %s.", label), call. = FALSE)
+            }
+            frame_difference <- vapply(
+              seq_along(native_result$trajectory),
+              function(index) {
+                max(Mod(
+                  native_result$trajectory[[index]]$state -
+                    reference_result$trajectory[[index]]$state
+                ))
+              },
+              numeric(1L)
+            )
+            if (any(!is.finite(frame_difference)) || max(frame_difference) > 2e-12) {
+              stop(
+                sprintf(
+                  "Native/reference trajectory mismatch for %s: %.17g",
+                  label,
+                  max(frame_difference)
+                ),
+                call. = FALSE
+              )
+            }
+            norm_error <- vapply(
+              native_result$trajectory,
+              function(frame) abs(sum(Mod(frame$state)^2) - 1),
+              numeric(1L)
+            )
+            if (any(!is.finite(norm_error)) || max(norm_error) > 1e-12) {
+              stop(
+                sprintf(
+                  "Native state norm mismatch for %s: %.17g",
+                  label,
+                  max(norm_error)
+                ),
+                call. = FALSE
+              )
+            }
+          }
+
+          measured <- quantum_circuit(3) |>
+            gate_x(1) |>
+            gate_x(3)
+          measured_result <- simulate_quantum(
+            measured,
+            shots = 32L,
+            seed = 20260810L,
+            backend = "auto",
+            record = FALSE
+          )
+          if (!identical(measured_result$backend, "native") ||
+              !is.null(measured_result$trajectory) ||
+              nrow(measured_result$counts) != 1L ||
+              !identical(measured_result$counts$basis, "101") ||
+              !identical(measured_result$counts$count, 32L) ||
+              !identical(measured_result$counts$probability, 1)) {
+            stop(
+              "The public auto-backend measurement smoke returned an unexpected result.",
+              call. = FALSE
+            )
+          }
+
+          standard <- quantum_circuit(4) |>
+            gate_h(1) |>
+            gate_x(2) |>
+            gate_y(3) |>
+            gate_z(4) |>
+            gate_s(1) |>
+            gate_t(2) |>
+            gate_rx(3, 0.37) |>
+            gate_ry(4, -0.91) |>
+            gate_rz(1, 1.23) |>
+            gate_cx(1, 4) |>
+            gate_cz(3, 2) |>
+            gate_swap(1, 3)
+          set.seed(20260810)
+          require_agreement(standard, random_state(16L), "standard gates")
+
+          one_qubit <- random_unitary(2L)
+          two_qubit <- random_unitary(4L)
+          ordered <- quantum_circuit(4) |>
+            gate_unitary(one_qubit, 1L, label = "U1-low") |>
+            gate_unitary(one_qubit, 4L, label = "U1-high") |>
+            gate_unitary(two_qubit, c(1L, 4L), label = "U2-forward") |>
+            gate_unitary(two_qubit, c(4L, 1L), label = "U2-reversed")
+          require_agreement(
+            ordered,
+            random_state(16L),
+            "ordered low/high and nonadjacent/reversed kernels"
+          )
+
+          for (trial in seq_len(8L)) {
+            qubits <- sample.int(4L, 3L, replace = FALSE)
+            circuit <- quantum_circuit(4) |>
+              gate_unitary(random_unitary(2L), qubits[[1L]], label = "U1") |>
+              gate_unitary(
+                random_unitary(4L),
+                qubits[c(1L, 2L)],
+                label = "U2"
+              ) |>
+              gate_unitary(
+                random_unitary(4L),
+                qubits[c(3L, 1L)],
+                label = "U2R"
+              )
+            require_agreement(
+              circuit,
+              random_state(16L),
+              sprintf("random complex unitaries trial %d", trial)
+            )
+          }
+
+          cat("Native sanitizer parity smoke passed.\n")
+          RS
+            smoke_exit="${PIPESTATUS[0]}"
+            set -e
+          fi
+
+          echo "QVV_NATIVE_INSTALL_EXIT=$install_exit" >> "$GITHUB_ENV"
+          echo "QVV_NATIVE_SMOKE_EXIT=$smoke_exit" >> "$GITHUB_ENV"
+          echo "QVV_NATIVE_LIB=$native_lib" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Require a clean native sanitizer smoke
+        if: matrix.mode == 'native-smoke' && always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          install_log="$source_dir/${{ matrix.label }}-install.log"
+          smoke_log="$source_dir/${{ matrix.label }}-native-smoke.log"
+          findings="$source_dir/${{ matrix.label }}-findings.log"
+          failed=0
+          scan_files=()
+
+          for log in "$install_log" "$smoke_log"; do
+            if [[ -f "$log" ]]; then
+              scan_files+=("$log")
+            else
+              echo "Expected sanitizer log is missing: $log" >&2
+              failed=1
+            fi
+          done
+
+          pattern='(^|[[:space:]])(==[0-9]+==)?ERROR: AddressSanitizer:|SUMMARY: AddressSanitizer:|AddressSanitizer:DEADLYSIGNAL|UndefinedBehaviorSanitizer|\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|tcc|inc):[0-9]+(:[0-9]+)?: runtime error:'
+          grep_exit=1
+          if [[ "${#scan_files[@]}" -gt 0 ]]; then
+            set +e
+            grep -HnE "$pattern" "${scan_files[@]}" | tee "$findings"
+            grep_exit="${PIPESTATUS[0]}"
+            set -e
+          else
+            : > "$findings"
+          fi
+
+          if [[ "$grep_exit" -gt 1 ]]; then
+            echo "The native sanitizer log scan failed with status $grep_exit." >&2
+            failed=1
+          fi
+          if [[ "${QVV_NATIVE_INSTALL_EXIT:-missing}" != "0" ]]; then
+            echo "The sanitizer install exited with status ${QVV_NATIVE_INSTALL_EXIT:-missing}." >&2
+            failed=1
+          fi
+          if [[ "${QVV_NATIVE_SMOKE_EXIT:-missing}" != "0" ]]; then
+            echo "The native sanitizer smoke exited with status ${QVV_NATIVE_SMOKE_EXIT:-missing}." >&2
+            failed=1
+          fi
+          if [[ -f "$smoke_log" ]] && \
+              ! grep -Fxq 'Native sanitizer parity smoke passed.' "$smoke_log"; then
+            echo "The native sanitizer smoke did not emit its success marker." >&2
+            failed=1
+          fi
+          if [[ "$grep_exit" -eq 0 ]]; then
+            echo "Sanitizer diagnostics were found in native smoke output:" >&2
+            cat "$findings" >&2
+            failed=1
+          fi
+
+          for log in "${scan_files[@]}"; do
+            cat "$log"
+          done
+          exit "$failed"
+
       - name: Prove the qvivid native library was instrumented
         shell: bash
         run: |
           set -euo pipefail
           source_dir="$RUNNER_TEMP/qvivid-source"
-          qvivid_so="$(find "$source_dir/qvivid.Rcheck/qvivid/libs" \
-            -type f -name '*.so' -print -quit)"
+          if [[ '${{ matrix.mode }}' == 'check' ]]; then
+            qvivid_so="$(find "$source_dir/qvivid.Rcheck/qvivid/libs" \
+              -type f -name '*.so' -print -quit)"
+          else
+            test -n "${QVV_NATIVE_LIB:-}"
+            qvivid_so="$(find "$QVV_NATIVE_LIB/qvivid/libs" \
+              -type f -name '*.so' -print -quit)"
+          fi
           test -n "$qvivid_so"
 
           require_symbol() {
