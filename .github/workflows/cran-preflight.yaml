@@ -95,7 +95,6 @@ jobs:
     container:
       image: ${{ matrix.image }}
     env:
-      PKG_PLATFORMS: source
       R_KEEP_PKG_SOURCE: yes
       R_COMPILE_AND_INSTALL_PACKAGES: always
       NOT_CRAN: "false"
@@ -136,7 +135,7 @@ jobs:
             R CMD config "$key" || true
           done
 
-      - name: Install all package dependencies from source
+      - name: Install package check dependencies
         shell: bash
         run: |
           set -euo pipefail
