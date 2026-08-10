@@ -472,7 +472,7 @@ jobs:
           echo "QVV_INCOMING_EXIT=$incoming_exit" >> "$GITHUB_ENV"
           exit 0
 
-      - name: Require a clean update feasibility check
+      - name: Permit only a clean result or the recent-update note
         shell: bash
         run: |
           set -euo pipefail
@@ -492,15 +492,68 @@ jobs:
             exit 1
           fi
 
-          if [[ "${#statuses[@]}" -ne 1 || "${statuses[0]:-}" != "Status: OK" ]]; then
-            echo "The update feasibility check requires the single final status 'Status: OK'." >&2
+          if [[ "${#statuses[@]}" -ne 1 ]]; then
+            echo "The update feasibility check produced an invalid status count." >&2
             printf 'Observed status lines: %s\n' "${statuses[*]:-(none)}" >&2
             cat "$check_log"
             exit 1
           fi
 
-          if grep -Eq '^\* checking .* \.\.\.( \[[^]]+\])? (ERROR|WARNING|NOTE)\r?$' "$check_log"; then
-            echo "The update feasibility check reported an issue heading." >&2
+          if [[ "${statuses[0]}" == "Status: OK" ]]; then
+            if grep -Eq '^\* checking .* \.\.\.( \[[^]]+\])? (ERROR|WARNING|NOTE)\r?$' "$check_log"; then
+              echo "Status was OK but an issue heading was present." >&2
+              cat "$check_log"
+              exit 1
+            fi
+          elif [[ "${statuses[0]}" == "Status: 1 NOTE" ]]; then
+            Rscript --vanilla - "$check_log" <<'RS'
+            args <- commandArgs(trailingOnly = TRUE)
+            lines <- readLines(args[[1L]], warn = FALSE, encoding = "UTF-8")
+            issue_heading <- paste0(
+              "^\\* checking .* \\.\\.\\.( \\[[^]]+\\])? ",
+              "(ERROR|WARNING|NOTE)$"
+            )
+            headings <- grep(issue_heading, lines)
+            if (length(headings) != 1L) {
+              stop("Expected exactly one incoming issue block.", call. = FALSE)
+            }
+
+            start <- headings[[1L]]
+            expected_heading <- paste0(
+              "^\\* checking CRAN incoming feasibility \\.\\.\\.",
+              "( \\[[^]]+\\])? NOTE$"
+            )
+            if (!grepl(expected_heading, lines[[start]])) {
+              stop("The incoming NOTE was not the permitted feasibility note.", call. = FALSE)
+            }
+
+            following <- which(seq_along(lines) > start & grepl("^\\* checking ", lines))
+            finish <- if (length(following)) following[[1L]] - 1L else length(lines)
+            block <- lines[start:finish]
+            block[[1L]] <- sub(" \\[[^]]+\\] NOTE$", " NOTE", block[[1L]])
+            while (length(block) && !nzchar(block[[length(block)]])) {
+              block <- block[-length(block)]
+            }
+
+            maintainer <- "Sanmi (Oluwasanmi) Adenaiye <dradenaiyesanmi@gmail.com>"
+            allowed_maintainers <- c(
+              sprintf("Maintainer: '%s'", maintainer),
+              sprintf("Maintainer: \u2018%s\u2019", maintainer)
+            )
+            valid <- length(block) == 4L &&
+              identical(block[[1L]], "* checking CRAN incoming feasibility ... NOTE") &&
+              block[[2L]] %in% allowed_maintainers &&
+              identical(block[[3L]], "") &&
+              grepl("^Days since last update: [0-9]+$", block[[4L]])
+            if (!isTRUE(valid)) {
+              writeLines("The incoming NOTE is not the permitted recent-update note.", stderr())
+              writeLines(block, stderr())
+              quit(status = 1L)
+            }
+            RS
+          else
+            echo "The update feasibility check reported an unexpected status." >&2
+            printf 'Observed status: %s\n' "${statuses[0]}" >&2
             cat "$check_log"
             exit 1
           fi
