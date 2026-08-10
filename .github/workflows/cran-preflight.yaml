@@ -550,7 +550,7 @@ jobs:
               writeLines(block, stderr())
               quit(status = 1L)
             }
-            RS
+          RS
           else
             echo "The update feasibility check reported an unexpected status." >&2
             printf 'Observed status: %s\n' "${statuses[0]}" >&2
