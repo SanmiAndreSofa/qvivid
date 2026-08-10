@@ -26,27 +26,15 @@ render_gallery_png <- function(
     pointsize = 10,
     resolution = 150) {
   palette <- qv_palette(theme)
-  device <- if (requireNamespace("ragg", quietly = TRUE)) {
-    ragg::agg_png(
-      file,
-      width = width,
-      height = height,
-      units = "px",
-      res = resolution,
-      pointsize = pointsize,
-      background = palette$background
-    )
-  } else {
-    grDevices::png(
-      file,
-      width = width,
-      height = height,
-      res = resolution,
-      pointsize = pointsize,
-      bg = palette$background,
-      type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
-    )
-  }
+  device <- grDevices::png(
+    file,
+    width = width,
+    height = height,
+    res = resolution,
+    pointsize = pointsize,
+    bg = palette$background,
+    type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+  )
   device_number <- grDevices::dev.cur()
   on.exit({
     if (device_number %in% grDevices::dev.list()) {

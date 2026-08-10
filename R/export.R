@@ -125,52 +125,27 @@
       pointsize = pointsize,
       onefile = FALSE
     ),
-    png = if (requireNamespace("ragg", quietly = TRUE)) {
-      ragg::agg_png(
-        file,
-        width = width_in,
-        height = height_in,
-        units = "in",
-        res = dpi,
-        pointsize = pointsize,
-        background = background
-      )
-    } else {
-      grDevices::png(
-        file,
-        width = width_in,
-        height = height_in,
-        units = "in",
-        res = dpi,
-        pointsize = pointsize,
-        bg = background,
-        type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
-      )
-    },
-    tiff = if (requireNamespace("ragg", quietly = TRUE)) {
-      ragg::agg_tiff(
-        file,
-        width = width_in,
-        height = height_in,
-        units = "in",
-        res = dpi,
-        compression = "lzw",
-        pointsize = pointsize,
-        background = background
-      )
-    } else {
-      grDevices::tiff(
-        file,
-        width = width_in,
-        height = height_in,
-        units = "in",
-        res = dpi,
-        compression = "lzw",
-        pointsize = pointsize,
-        bg = background,
-        type = if (isTRUE(capabilities("cairo"))) "cairo" else getOption("bitmapType")
-      )
-    }
+    png = grDevices::png(
+      file,
+      width = width_in,
+      height = height_in,
+      units = "in",
+      res = dpi,
+      pointsize = pointsize,
+      bg = background,
+      type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+    ),
+    tiff = grDevices::tiff(
+      file,
+      width = width_in,
+      height = height_in,
+      units = "in",
+      res = dpi,
+      compression = "lzw",
+      pointsize = pointsize,
+      bg = background,
+      type = if (isTRUE(capabilities("cairo"))) "cairo" else getOption("bitmapType")
+    )
   )
   grDevices::dev.cur()
 }

@@ -147,7 +147,7 @@ simulation.
 
 ## 6. qvivid design and current implementation
 
-qvivid 0.1.0 implements a compact gate-based workflow rather than the larger
+qvivid 0.1.x implements a compact gate-based workflow rather than the larger
 feature set described in the earlier planning notes. The package currently
 connects circuit construction, pure-state simulation, terminal sampling, tidy
 inspection, static figures, and GIF animation.
@@ -181,9 +181,8 @@ inspection, static figures, and GIF animation.
   documented for the 0.1.x series.
 - The plotting layer includes circuit diagrams, phase-aware probability plots,
   synchronized execution views, Bloch spheres, and Bloch trajectories.
-- Base graphics provide the dependency-free default. `ggplot2`, `ragg`, and
-  `gifski` are optional dependencies for composition, raster output, and GIF
-  encoding.
+- Base graphics provide the dependency-free default. `ggplot2` and `gifski`
+  are optional dependencies for composition and GIF encoding.
 - Publication export supports PDF, SVG, PNG, and TIFF together with six visual
   presets and journal-width size presets.
 
@@ -193,7 +192,7 @@ The simulator currently represents pure statevectors, so memory and execution
 time grow exponentially with qubit count. Measurement is terminal; the package
 does not yet implement mid-circuit collapse, reset, conditional execution,
 density matrices, noise channels, alternative simulator families, or remote
-hardware. OpenQASM import and export are also outside 0.1.0; an implementation
+hardware. OpenQASM import and export are also outside 0.1.x; an implementation
 would need to follow the official
 [OpenQASM specification](https://openqasm.com/intro.html).
 

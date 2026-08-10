@@ -1,3 +1,17 @@
+# qvivid 0.1.3
+
+## CRAN maintenance
+
+- Replaced automatic `ragg` raster devices with base R PNG and TIFF devices,
+  using Cairo when available. This avoids an AddressSanitizer failure in the
+  third-party AGG font cache while preserving qvivid's raster-export and GIF
+  APIs.
+- Added PNG/TIFF device regression coverage and permanent ASAN/UBSAN release
+  gates so the complete installed-package test suite reaches the compiled
+  statevector checks before release.
+- Made no changes to the public API, numerical results, or native statevector
+  kernels.
+
 # qvivid 0.1.2
 
 ## CRAN resubmission

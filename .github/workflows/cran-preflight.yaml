@@ -74,6 +74,210 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  sanitizers:
+    name: ${{ matrix.label }} exact-tarball check
+    needs: build-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: clang-ASAN
+            expect: asan
+            image: ghcr.io/r-hub/containers/clang-asan@sha256:1c213ded240fb5c3e303ae612d76cc0d3c5036cea33cd941f042c2f742317b77
+          - label: clang-UBSAN
+            expect: ubsan
+            image: ghcr.io/r-hub/containers/clang-ubsan@sha256:6663a345f72073ae21e1a8ec90d1ad1015842e839ac5308d3f1ab7036ca23e4e
+          - label: gcc-ASAN-UBSAN
+            expect: both
+            image: ghcr.io/r-hub/containers/gcc-asan@sha256:4adc0c1858d34312c48a842fe56acef1e747ecab9ad8acf669d2a2fee897bf65
+    container:
+      image: ${{ matrix.image }}
+    env:
+      PKG_PLATFORMS: source
+      R_KEEP_PKG_SOURCE: yes
+      R_COMPILE_AND_INSTALL_PACKAGES: always
+      NOT_CRAN: "false"
+      _R_CHECK_FORCE_SUGGESTS_: "true"
+      _R_CHECK_TESTS_NLINES_: "0"
+      QVIVID_BUILD_GIF: "false"
+
+    steps:
+      - name: Download the exact R-release source tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: qvivid-source-${{ github.sha }}
+          path: ${{ runner.temp }}/qvivid-source
+
+      - name: Verify the source archive and record the toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          mapfile -t tarballs < <(
+            find "$source_dir" -maxdepth 1 -type f -name 'qvivid_*.tar.gz' -print
+          )
+          mapfile -t checksums < <(
+            find "$source_dir" -maxdepth 1 -type f -name 'qvivid_*.tar.gz.sha256' -print
+          )
+          if [[ "${#tarballs[@]}" -ne 1 || "${#checksums[@]}" -ne 1 ]]; then
+            echo "Expected exactly one source archive and checksum." >&2
+            find "$source_dir" -maxdepth 1 -type f -print >&2
+            exit 1
+          fi
+
+          cd "$source_dir"
+          sha256sum --check "${checksums[0]}"
+          R --version
+          printf 'CHECK_ARGS=%s\n' "${CHECK_ARGS:-}"
+          for key in CC CXX CFLAGS CXXFLAGS MAIN_LDFLAGS SAN_LIBS; do
+            printf '%s: ' "$key"
+            R CMD config "$key" || true
+          done
+
+      - name: Install all package dependencies from source
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          mapfile -t tarballs < <(
+            find "$source_dir" -maxdepth 1 -type f -name 'qvivid_*.tar.gz' -print
+          )
+          if [[ "${#tarballs[@]}" -ne 1 ]]; then
+            echo "Expected exactly one qvivid source archive." >&2
+            exit 1
+          fi
+          Rscript --vanilla - "${tarballs[0]}" <<'RS'
+          tarball <- commandArgs(trailingOnly = TRUE)[[1L]]
+          pak::pkg_install(
+            sprintf("deps::%s", tarball),
+            dependencies = TRUE
+          )
+          RS
+
+      - name: Run the complete check under the sanitizer
+        shell: bash
+        run: |
+          set -uo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          mapfile -t tarballs < <(
+            find "$source_dir" -maxdepth 1 -type f -name 'qvivid_*.tar.gz' -print
+          )
+          if [[ "${#tarballs[@]}" -ne 1 ]]; then
+            echo "Expected exactly one qvivid source archive." >&2
+            exit 1
+          fi
+
+          check_args=()
+          if [[ -n "${CHECK_ARGS:-}" ]]; then
+            read -r -a check_args <<< "$CHECK_ARGS"
+          fi
+          cd "$source_dir"
+
+          set +e
+          R CMD check "${check_args[@]}" "${tarballs[0]}" 2>&1 | \
+            tee "$source_dir/${{ matrix.label }}.log"
+          check_exit="${PIPESTATUS[0]}"
+          set -e
+
+          echo "QVV_SANITIZER_EXIT=$check_exit" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Require a clean sanitizer result
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          check_log="$source_dir/qvivid.Rcheck/00check.log"
+          run_log="$source_dir/${{ matrix.label }}.log"
+          findings="$source_dir/${{ matrix.label }}-findings.log"
+
+          if [[ ! -f "$check_log" ]]; then
+            echo "The sanitizer check did not produce qvivid.Rcheck/00check.log." >&2
+            find "$source_dir" -maxdepth 3 -type f -print >&2
+            exit 1
+          fi
+
+          scan_files=("$run_log")
+          mapfile -d '' scan_files < <(
+            find "$source_dir/qvivid.Rcheck" -type f \
+              \( -name '00check.log' -o -name '00install.out' \
+                 -o -name '*.Rout' -o -name '*.Rout.fail' \) \
+              -print0
+          )
+          scan_files+=("$run_log")
+          pattern='(^|[[:space:]])(==[0-9]+==)?ERROR: AddressSanitizer:|SUMMARY: AddressSanitizer:|AddressSanitizer:DEADLYSIGNAL|UndefinedBehaviorSanitizer|\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|tcc|inc):[0-9]+(:[0-9]+)?: runtime error:'
+          set +e
+          grep -HnE "$pattern" "${scan_files[@]}" | tee "$findings"
+          grep_exit="${PIPESTATUS[0]}"
+          set -e
+          if [[ "$grep_exit" -gt 1 ]]; then
+            echo "The sanitizer log scan failed with status $grep_exit." >&2
+            exit 1
+          fi
+
+          mapfile -t statuses < <(grep '^Status:' "$check_log" | tr -d '\r')
+          failed=0
+          if [[ "${QVV_SANITIZER_EXIT:-missing}" != "0" ]]; then
+            echo "The sanitizer check exited with status ${QVV_SANITIZER_EXIT:-missing}." >&2
+            failed=1
+          fi
+          if [[ "${#statuses[@]}" -ne 1 || "${statuses[0]:-}" != "Status: OK" ]]; then
+            echo "The sanitizer check requires the single final status 'Status: OK'." >&2
+            printf 'Observed status lines: %s\n' "${statuses[*]:-(none)}" >&2
+            failed=1
+          fi
+          if [[ "$grep_exit" -eq 0 ]]; then
+            echo "Sanitizer diagnostics were found in check output:" >&2
+            cat "$findings" >&2
+            failed=1
+          fi
+
+          cat "$check_log"
+          exit "$failed"
+
+      - name: Prove the qvivid native library was instrumented
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qvivid-source"
+          qvivid_so="$(find "$source_dir/qvivid.Rcheck/qvivid/libs" \
+            -type f -name '*.so' -print -quit)"
+          test -n "$qvivid_so"
+
+          require_symbol() {
+            local object="$1" symbol="$2" symbols
+            symbols="$(nm -D -- "$object")"
+            if ! grep -Fq "$symbol" <<<"$symbols"; then
+              echo "$object is missing $symbol instrumentation." >&2
+              exit 1
+            fi
+          }
+
+          case '${{ matrix.expect }}' in
+            asan)
+              require_symbol "$qvivid_so" '__asan_'
+              ;;
+            ubsan)
+              require_symbol "$qvivid_so" '__ubsan_'
+              ;;
+            both)
+              require_symbol "$qvivid_so" '__asan_'
+              require_symbol "$qvivid_so" '__ubsan_'
+              ;;
+          esac
+
+      - name: Upload sanitizer artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qvivid-${{ matrix.label }}-${{ github.sha }}
+          path: ${{ runner.temp }}/qvivid-source/
+          if-no-files-found: warn
+          retention-days: 30
+
   cran-preflight:
     name: R-devel exact-tarball preflight
     needs: build-source
@@ -268,7 +472,7 @@ jobs:
           echo "QVV_INCOMING_EXIT=$incoming_exit" >> "$GITHUB_ENV"
           exit 0
 
-      - name: Permit only the expected first-submission note
+      - name: Require a clean update feasibility check
         shell: bash
         run: |
           set -euo pipefail
@@ -281,11 +485,6 @@ jobs:
 
           cp "$check_log" "$GITHUB_WORKSPACE/_cran_artifacts/incoming-00check.log"
           mapfile -t statuses < <(grep '^Status:' "$check_log" | tr -d '\r')
-          mapfile -t note_checks < <(
-            grep -E '^\* checking .* \.\.\.( \[[^]]+\])? NOTE\r?$' "$check_log" |
-              tr -d '\r' |
-              sed -E 's/ \[[^]]+\]( NOTE)$/\1/'
-          )
 
           if [[ "${QVV_INCOMING_EXIT:-missing}" != "0" ]]; then
             echo "The incoming check exited with status ${QVV_INCOMING_EXIT:-missing}." >&2
@@ -293,59 +492,18 @@ jobs:
             exit 1
           fi
 
-          if [[ "${#statuses[@]}" -ne 1 || "${statuses[0]:-}" != "Status: 1 NOTE" ]]; then
-            echo "Expected exactly one incoming NOTE for a first submission." >&2
+          if [[ "${#statuses[@]}" -ne 1 || "${statuses[0]:-}" != "Status: OK" ]]; then
+            echo "The update feasibility check requires the single final status 'Status: OK'." >&2
             printf 'Observed status lines: %s\n' "${statuses[*]:-(none)}" >&2
             cat "$check_log"
             exit 1
           fi
 
-          expected_heading='* checking CRAN incoming feasibility ... NOTE'
-          if [[ "${#note_checks[@]}" -ne 1 || "${note_checks[0]:-}" != "$expected_heading" ]]; then
-            echo "An unexpected NOTE was reported." >&2
-            printf 'Observed NOTE checks: %s\n' "${note_checks[*]:-(none)}" >&2
+          if grep -Eq '^\* checking .* \.\.\.( \[[^]]+\])? (ERROR|WARNING|NOTE)\r?$' "$check_log"; then
+            echo "The update feasibility check reported an issue heading." >&2
             cat "$check_log"
             exit 1
           fi
-
-          Rscript --vanilla - "$check_log" <<'RS'
-          args <- commandArgs(trailingOnly = TRUE)
-          lines <- readLines(args[[1L]], warn = FALSE, encoding = "UTF-8")
-          heading <- "^\\* checking CRAN incoming feasibility \\.\\.\\.( \\[[^]]+\\])? NOTE$"
-          starts <- grep(heading, lines)
-          if (length(starts) != 1L) {
-            stop("Expected one CRAN incoming NOTE block.", call. = FALSE)
-          }
-
-          start <- starts[[1L]]
-          following <- which(seq_along(lines) > start & grepl("^\\* checking ", lines))
-          finish <- if (length(following)) following[[1L]] - 1L else length(lines)
-          block <- lines[start:finish]
-          block[[1L]] <- sub(" \\[[^]]+\\] NOTE$", " NOTE", block[[1L]])
-          while (length(block) && !nzchar(block[[length(block)]])) {
-            block <- block[-length(block)]
-          }
-
-          maintainer <- "Sanmi (Oluwasanmi) Adenaiye <dradenaiyesanmi@gmail.com>"
-          expected_ascii <- c(
-            "* checking CRAN incoming feasibility ... NOTE",
-            sprintf("Maintainer: '%s'", maintainer),
-            "",
-            "New submission"
-          )
-          expected_fancy <- c(
-            "* checking CRAN incoming feasibility ... NOTE",
-            sprintf("Maintainer: \u2018%s\u2019", maintainer),
-            "",
-            "New submission"
-          )
-
-          if (!identical(block, expected_ascii) && !identical(block, expected_fancy)) {
-            writeLines("The incoming NOTE contains information beyond 'New submission'.", stderr())
-            writeLines(block, stderr())
-            quit(status = 1L)
-          }
-          RS
 
           cat "$check_log"
 

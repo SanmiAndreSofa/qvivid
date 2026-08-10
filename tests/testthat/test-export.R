@@ -57,6 +57,23 @@ test_that("export infers recorded executions and renders raster Bloch views", {
   expect_equal(bloch$height_mm, 63.5)
   expect_equal(bloch$dpi, 120)
   expect_gt(file.info(bloch_file)$size, 0)
+
+  tiff_file <- tempfile(fileext = ".tiff")
+  tiff <- save_quantum_plot(
+    result,
+    tiff_file,
+    view = "bloch",
+    width = 2.5,
+    height = 2.5,
+    units = "in",
+    dpi = 120,
+    theme = "npj"
+  )
+  expect_identical(tiff$format, "tiff")
+  expect_equal(tiff$width_mm, 63.5)
+  expect_equal(tiff$height_mm, 63.5)
+  expect_equal(tiff$dpi, 120)
+  expect_gt(file.info(tiff_file)$size, 0)
 })
 
 test_that("export protects existing files and rejects unsupported formats", {

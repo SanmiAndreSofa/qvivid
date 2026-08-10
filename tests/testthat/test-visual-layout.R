@@ -280,8 +280,7 @@ test_that("ggplot state figures use the same mathematical notation contract", {
   expect_gt(file.info(output)$size, 0)
 })
 
-test_that("ragg devices honor qvivid point sizes when available", {
-  skip_if_not_installed("ragg")
+test_that("base raster devices honor qvivid point sizes", {
   output <- tempfile(fileext = ".png")
   device <- .qv_open_figure_device(
     output,
@@ -293,6 +292,7 @@ test_that("ragg devices honor qvivid point sizes when available", {
     pointsize = 7
   )
   on.exit(close_qvivid_test_device(device), add = TRUE)
+  expect_false(grepl("^agg_", names(device)))
   expect_equal(graphics::par("ps"), 7)
   expect_lt(graphics::par("csi"), 0.15)
   graphics::plot.new()

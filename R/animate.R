@@ -6,27 +6,15 @@
   } else {
     palette$screen_pointsize
   }
-  if (requireNamespace("ragg", quietly = TRUE)) {
-    ragg::agg_png(
-      filename,
-      width = width,
-      height = height,
-      units = "px",
-      res = 120,
-      pointsize = pointsize,
-      background = palette$background
-    )
-  } else {
-    grDevices::png(
-      filename,
-      width = width,
-      height = height,
-      res = 120,
-      pointsize = pointsize,
-      bg = palette$background,
-      type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
-    )
-  }
+  grDevices::png(
+    filename,
+    width = width,
+    height = height,
+    res = 120,
+    pointsize = pointsize,
+    bg = palette$background,
+    type = if (isTRUE(capabilities("cairo"))) "cairo-png" else getOption("bitmapType")
+  )
   grDevices::dev.cur()
 }
 

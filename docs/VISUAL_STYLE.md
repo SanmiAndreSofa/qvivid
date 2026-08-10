@@ -102,11 +102,10 @@ endorsement by or affiliation with Nature Portfolio journals. The `npj` preset
 is described as npj-inspired because individual journals do not share one
 universal data palette.
 
-Raster output and GIF frames use the optional `ragg` device when available for
-consistent font shaping and antialiasing. Cairo-backed base R devices are the
-fallback. PDF and SVG preserve vector geometry, although the installed device
-and font stack determine whether text remains editable text or becomes vector
-outlines.
+Raster output and GIF frames use base R devices, with Cairo rendering when it
+is available. PDF and SVG preserve vector geometry, although the installed
+device and font stack determine whether text remains editable text or becomes
+vector outlines.
 
 ## Phase color
 

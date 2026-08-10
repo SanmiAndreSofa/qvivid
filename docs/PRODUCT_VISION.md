@@ -28,7 +28,7 @@ result, and plotting interfaces explicit and testable.
 
 ## Current foundation
 
-The first release candidate includes:
+The current 0.1.x release series includes:
 
 - a `qv_circuit` object with one-based qubits, standard one- and two-qubit
   gates, rotation gates, custom unitaries, and terminal measurement mapping;
@@ -46,7 +46,7 @@ The first release candidate includes:
 
 Mid-circuit measurement, density matrices, noise models, large-unitary support,
 specialized backends, remote execution, and interactive graphics are not part
-of the first release.
+of the current 0.1.x scope.
 
 ## Visualization work
 

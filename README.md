@@ -24,7 +24,7 @@ require Python.
 
 ## Available today
 
-| Layer | Included in qvivid 0.1.2 |
+| Layer | Included in qvivid 0.1.x |
 |---|---|
 | Circuits | H, X, Y, Z, S, T, Rx, Ry, Rz, CX, CZ, SWAP, terminal measurement mapping, and custom one- or two-qubit unitaries |
 | Simulation | Exact statevectors, readable reference backend, compiled C kernels, seeded shot sampling, and gate-by-gate recording |
@@ -35,18 +35,18 @@ require Python.
 
 ## Installation
 
-Install the current development version from GitHub:
+Install the current CRAN release:
 
 ```r
-install.packages("remotes")
-remotes::install_github("SanmiAndreSofa/qvivid")
+install.packages("qvivid")
 ```
 
-The GitHub version installs from source and compiles C. Windows source installs
-therefore require the version of
+Install the development version from GitHub with
+`remotes::install_github("SanmiAndreSofa/qvivid")`. GitHub installations build
+from source and compile C, so Windows source installs require the version of
 [Rtools](https://cran.r-project.org/bin/windows/Rtools/) compatible with your R
-installation. `ggplot2` and `ragg` optionally enhance plotting and raster
-output. `gifski` is optional for the core package but required for GIF export.
+installation. `ggplot2` optionally provides an alternative plotting engine.
+`gifski` is optional for the core package but required for GIF export.
 
 Measurement currently means terminal measurement with final-shot sampling;
 mid-circuit collapse, reset, and conditional operations remain on the roadmap.
@@ -285,12 +285,12 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Project status
 
-`qvivid` 0.1.2 is a release candidate that provides the complete simulation and
-visualization workflow described above. Its release workflow checks Linux,
-macOS, Windows, R-devel, and R 4.2. The documented 0.1.x API and data structures
-will remain compatible throughout the series. Noise models, additional
-simulation engines, and remote hardware support are planned. Bug reports,
-reproducible examples, visual test cases, and performance benchmarks are
-welcome.
+`qvivid` 0.1.3 is a maintenance release of the simulation and visualization
+workflow described above. Its release workflow checks Linux, macOS, Windows,
+R-devel, R 4.2, and dedicated AddressSanitizer and UndefinedBehaviorSanitizer
+environments. The documented 0.1.x API and data structures will remain
+compatible throughout the series. Noise models, additional simulation engines,
+and remote hardware support are planned. Bug reports, reproducible examples,
+visual test cases, and performance benchmarks are welcome.
 
 Released under the [MIT license](LICENSE.md).

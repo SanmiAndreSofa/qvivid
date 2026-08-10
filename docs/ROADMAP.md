@@ -4,7 +4,7 @@ Development is staged so that each release has a testable numerical scope and a
 documented interface. Future version assignments may move when correctness,
 performance, or maintenance work needs priority.
 
-## 0.1.0 - first CRAN release
+## 0.1.x - initial CRAN release series
 
 ### Implemented
 
@@ -30,15 +30,16 @@ performance, or maintenance work needs priority.
 - [x] Cross-platform package checks with native compilation on current and
   minimum-supported R versions.
 
-### Before submission
+### CRAN release completed
 
-- [ ] Build the exact source archive with current R-devel and obtain
-  `0 errors | 0 warnings | 0 notes` from `R CMD check --as-cran`.
-- [ ] Record the final check environments, R versions, and workflow link in
+- [x] Build the exact source archive with R-release, check it with current
+  R-devel, and obtain `0 errors | 0 warnings | 0 notes` from
+  `R CMD check --as-cran`.
+- [x] Record the final check environments, R versions, and workflow link in
   `cran-comments.md`.
-- [ ] Confirm that `qvivid` does not conflict with current CRAN packages, the
+- [x] Confirm that `qvivid` does not conflict with current CRAN packages, the
   CRAN archive, or current Bioconductor software.
-- [ ] Review the installed vignette, help pages, examples, and PDF manual from
+- [x] Review the installed vignette, help pages, examples, and PDF manual from
   the source archive.
 
 ## 0.1.x - maintenance and measurement

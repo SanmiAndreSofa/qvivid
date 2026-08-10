@@ -83,6 +83,6 @@ simulation backends consume that representation and return the same
 used by plots and animations.
 
 Custom one- and two-qubit matrices enter through the validated gate API. qvivid
-0.1.0 does not expose public backend registration, transpilation, noise-model,
+0.1.x does not expose public backend registration, transpilation, noise-model,
 serialization, or remote-provider interfaces. Those capabilities are outside
 the current architecture contract.
