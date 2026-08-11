@@ -1,59 +1,60 @@
 ## Test environments
 
-* Ubuntu 22.04.5 LTS, R-devel (2026-07-30 r90327),
-  x86_64-pc-linux-gnu
-* Ubuntu latest, R-release
-* Ubuntu 22.04, R 4.2
+* Ubuntu 22.04.5 LTS, R-devel (2026-08-09 r90385),
+  x86_64-pc-linux-gnu, `R CMD check --as-cran`
+* Ubuntu latest, R-devel, R-release, and R 4.2
 * Windows latest, R-release
 * macOS latest, R-release
+* R-hub clang-ASAN and clang-UBSAN containers, R-devel
+  (2026-08-09 r90385), Clang 22.1.8
+* R-hub gcc-ASAN-UBSAN container, GCC 15.2.1
 
 ## R CMD check results
 
-The exact `qvivid_0.1.2.tar.gz` source archive was built with R-release and
+The exact `qvivid_0.1.3.tar.gz` source archive was built with R-release and
 checked with current R-devel using `R CMD check --as-cran`:
 
 0 errors | 0 warnings | 0 notes
 
 Its SHA-256 checksum is:
 
-`b1f5a7b7f7e6e8ca5aeabe73960edef49615a3524512fd4c99f978dd5c35c135`
+`9c2ddc860aa2f6599493c71ad864430de4ec4b62fe8ca901b47d5860a23da44a`
 
-The CRAN incoming feasibility check reports only the standard
-`New submission` note. Cross-platform checks return `Status: OK` on Ubuntu
-R-release, Ubuntu R-devel, Ubuntu R 4.2, Windows R-release, and macOS
-R-release.
+The CRAN incoming feasibility check reports only:
 
-## Resubmission
+`Days since last update: 1`
 
-This is a resubmission of qvivid 0.1.1.
+Cross-platform checks return `Status: OK` on Ubuntu R-devel, R-release, and
+R 4.2, Windows R-release, and macOS R-release. Full exact-archive checks in
+the clang-ASAN and clang-UBSAN containers also return `Status: OK`, with no
+sanitizer diagnostics. A separate exact-archive GCC ASAN+UBSAN smoke test
+installed the package, exercised both compiled statevector kernels through
+the public API against the reference backend, and reported no sanitizer
+diagnostics; the installed library was verified to contain both ASAN and
+UBSAN instrumentation.
 
-In response to the latest automated pretest:
+## Maintenance update
 
-* Added `.aspell/defaults.R` and `.aspell/qvivid.rds` for "Chuang", the
-  correctly spelled surname in the cited reference, and verified the exact
-  archive with CRAN's incoming Aspell configuration.
-* Rechecked the canonical GitHub package and issue URLs. Both are public and
-  accessible; the earlier Debian findings were transient 60-second,
-  zero-byte timeouts.
-* The Windows pretest installed the package successfully with gcc 14.3.0,
-  after which the check helper could not run its compiled-code inspection
-  because `cc` was absent from the check host's PATH. The same archive passed
-  compiled-code inspection on Debian and in the current R-devel preflight; no
-  package-source workaround was made.
+This is a maintenance update to qvivid 0.1.2 in response to the CRAN
+additional sanitizer checks.
 
-In response to the earlier manual review:
+Both reported AddressSanitizer traces terminated in the optional `ragg`
+package's vendored AGG font cache while rendering plotmath text. They
+contained no qvivid native-code frame and occurred before the qvivid native
+statevector tests were reached.
 
-* Revised the Description to remove the redundant phrase "in R", replace
-  unexplained specialist terms, and cite Nielsen and Chuang (2010,
-  ISBN:9781107002173).
-* Replaced `\dontrun{}` around animation examples with executable examples
-  guarded by an optional-dependency check.
-* Removed redundant `par()` changes from animation and figure-export code.
-* Made restoration of graphics parameters unconditional and strengthened
-  graphics-device cleanup throughout the tests.
+Version 0.1.3 therefore:
 
-No runtime, API, numerical, plotting, or native-code behavior changed in
-version 0.1.2.
+* stops automatically selecting `ragg` when it happens to be installed and
+  removes it from Suggests;
+* uses base R PNG and TIFF devices with each R build's platform-configured
+  bitmap backend for raster export and animation frames;
+* adds PNG/TIFF device regression coverage; and
+* adds permanent full-package clang-ASAN/UBSAN gates plus a focused,
+  independently instrumented GCC ASAN+UBSAN native-kernel gate.
+
+There are no public API, numerical-result, or native-statevector-kernel
+changes in version 0.1.3.
 
 ## Downstream dependencies
 
