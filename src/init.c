@@ -19,5 +19,5 @@ static const R_CallMethodDef call_methods[] = {
 void attribute_visible R_init_qvivid(DllInfo *dll) {
   R_registerRoutines(dll, NULL, call_methods, NULL, NULL);
   R_useDynamicSymbols(dll, FALSE);
-  R_forceSymbols(dll, FALSE);
+  R_forceSymbols(dll, TRUE);
 }

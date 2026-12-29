@@ -117,9 +117,9 @@ test_that("invalid observables and register selections fail early", {
 })
 
 test_that("native Pauli evaluation validates mask shapes, bounds and phases", {
-  skip_if_not(is.loaded("qv_pauli", PACKAGE = "qvivid"))
+  skip_if_not(.qv_native_available(), "Native DLL is unavailable.")
   evaluate <- function(masks, state = c(1 + 0i, 0)) {
-    .Call("qv_pauli", state, masks, PACKAGE = "qvivid")
+    .Call(qv_pauli, state, masks)
   }
   mask <- matrix(0L, 3L, 1L)
   expect_error(evaluate(mask, c(1, 0)), "complex")

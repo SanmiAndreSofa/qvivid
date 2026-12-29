@@ -653,6 +653,8 @@ jobs:
         run: |
           set -euo pipefail
           R -q -e 'pak::pkg_install(c("deps::.", "any::rcmdcheck"), dependencies = TRUE)'
+          # R-devel uses V8 when validating math in HTML help pages.
+          Rscript --vanilla -e 'pak::pkg_install("any::V8", dependencies = NA); stopifnot(requireNamespace("V8", quietly = TRUE))'
 
       - name: Verify the exact R-release source tarball
         shell: bash

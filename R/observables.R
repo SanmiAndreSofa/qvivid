@@ -33,8 +33,8 @@ pauli_stats <- function(x, strings, qubits = NULL) {
     c(sum(bits[word %in% c("X", "Y")]), sum(bits[word %in% c("Y", "Z")]),
       sum(word == "Y") %% 4L)
   }, integer(3L))
-  values <- if (is.loaded("qv_pauli", PACKAGE = "qvivid")) {
-    .Call("qv_pauli", state, masks, PACKAGE = "qvivid")
+  values <- if (.qv_native_available()) {
+    .Call(qv_pauli, state, masks)
   } else {
     vapply(seq_along(words), function(j) {
       .qv_pauli_reference(state, masks[1L, j], masks[2L, j], masks[3L, j])

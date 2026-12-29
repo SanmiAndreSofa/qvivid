@@ -1,7 +1,11 @@
 .qv_native_available <- function() {
-  is.loaded("qv_apply_1q", PACKAGE = "qvivid") &&
-    is.loaded("qv_apply_2q", PACKAGE = "qvivid") &&
-    is.loaded("qv_apply_batch", PACKAGE = "qvivid")
+  # useDynLib creates these bindings in the installed namespace. Sourcing
+  # the R files alone must continue to select the reference backend.
+  ns <- environment(.qv_native_available)
+  exists("qv_apply_1q", envir = ns, inherits = FALSE) &&
+    exists("qv_apply_2q", envir = ns, inherits = FALSE) &&
+    exists("qv_apply_batch", envir = ns, inherits = FALSE) &&
+    exists("qv_pauli", envir = ns, inherits = FALSE)
 }
 
 .qv_format_memory <- function(bytes) {
@@ -163,20 +167,18 @@
   if (identical(backend, "native")) {
     if (length(qubits) == 1L) {
       return(.Call(
-        "qv_apply_1q",
+        qv_apply_1q,
         state,
         matrix,
-        as.integer(qubits),
-        PACKAGE = "qvivid"
+        as.integer(qubits)
       ))
     }
     return(.Call(
-      "qv_apply_2q",
+      qv_apply_2q,
       state,
       matrix,
       as.integer(qubits[1L]),
-      as.integer(qubits[2L]),
-      PACKAGE = "qvivid"
+      as.integer(qubits[2L])
     ))
   }
 
@@ -312,8 +314,8 @@ simulate_quantum <- function(
     gates <- circuit$operations
     if (.qv_has_measurement(circuit)) gates[[length(gates)]] <- NULL
     if (length(gates)) {
-      state <- .Call("qv_apply_batch", state, lapply(gates, "[[", "matrix"),
-                     lapply(gates, "[[", "qubits"), PACKAGE = "qvivid")
+      state <- .Call(qv_apply_batch, state, lapply(gates, "[[", "matrix"),
+                     lapply(gates, "[[", "qubits"))
     }
   } else {
     for (index in seq_along(circuit$operations)) {

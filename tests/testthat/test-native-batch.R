@@ -62,7 +62,7 @@ test_that("native batches check dimensions and indices before indexing", {
   x <- matrix(c(0 + 0i, 1, 1, 0), 2L)
   identity <- diag(1 + 0i, 4L)
   batch <- function(state, matrices, qubits) {
-    .Call("qv_apply_batch", state, matrices, qubits, PACKAGE = "qvivid")
+    .Call(qv_apply_batch, state, matrices, qubits)
   }
   expect_identical(batch(state, list(), list()), state)
   expect_error(batch(state[1:3], list(), list()), "power of two")
