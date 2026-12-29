@@ -88,6 +88,16 @@ test_that("exact measurement support is distinct from observed sample support", 
   expect_equal(measurement_data(partial)$exact, 1)
 })
 
+test_that("matrix-shaped wire selections cannot hide duplicate indices", {
+  circuit <- quantum_circuit(2)
+  repeated <- matrix(c(1L, 1L), nrow = 1L)
+  expect_error(gate_unitary(circuit, diag(4), repeated), "duplicate")
+  expect_error(pauli_stats(c(1, 0, 0, 0), "ZI", repeated), "duplicate")
+  expect_error(measure(circuit, 1:2, repeated), "duplicate")
+  valid <- gate_unitary(circuit, diag(4), matrix(2:1, nrow = 1L))
+  expect_identical(valid$operations[[1L]]$qubits, 2:1)
+})
+
 test_that("invalid observables and register selections fail early", {
   state <- c(1, 0, 0, 0)
   for (bad in list(NULL, character(), "xy", NA_character_, "AB", "X", matrix("II"))) {

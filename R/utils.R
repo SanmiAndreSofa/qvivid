@@ -28,10 +28,13 @@
       n_qubits
     )
   }
+  # anyDuplicated.matrix compares rows. Check individual wires after
+  # validating bounds, so large values cannot overflow during conversion.
+  qubits <- as.integer(qubits)
   if (anyDuplicated(qubits)) {
     .qv_abort("`%s` cannot contain duplicate indices.", argument)
   }
-  as.integer(qubits)
+  qubits
 }
 
 .qv_validate_matrix <- function(matrix, n_qubits, tolerance = 1e-10) {
