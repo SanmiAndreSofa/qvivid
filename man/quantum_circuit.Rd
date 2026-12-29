@@ -19,7 +19,7 @@ circuit_depth(circuit)
 }
 \value{
 \code{quantum_circuit()} returns a named list with class \code{qv_circuit}.
-Its stable 0.1.x fields are \code{name}, \code{n_qubits}, \code{n_clbits},
+Its stable 0.2.x fields are \code{name}, \code{n_qubits}, \code{n_clbits},
 \code{operations}, and \code{schema_version}. Operation records expose
 \code{type}, \code{name}, \code{label}, \code{qubits}, \code{clbits},
 \code{matrix}, and \code{parameters}; treat these fields as read-only.

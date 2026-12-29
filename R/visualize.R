@@ -7,7 +7,6 @@
 .qv_plot_data <- function(x, top, indices = NULL) {
   state <- if (inherits(x, "qv_result")) x$state else x
   .qv_state_nqubits(state)
-  state <- as.complex(state)
   if (!is.null(indices)) {
     if (!is.numeric(indices) || any(!is.finite(indices)) ||
         any(indices < 0L | indices >= length(state)) ||
@@ -25,10 +24,14 @@
   if (!.qv_is_whole_number(top) || top < 1L) {
     .qv_abort("`top` must be NULL or one positive whole number.")
   }
-  top <- min(as.integer(top), length(state))
-  probability <- Mod(state)^2
+  top <- as.integer(min(top, length(state)))
+  probability <- if (inherits(x, "qv_result")) x$probabilities else Mod(state)^2
+  norm <- sum(probability)
+  if (!is.finite(norm) || abs(norm - 1) > 1e-9) {
+    .qv_abort("A plotted state must have unit norm.")
+  }
   selected <- if (top < length(state)) {
-    sort(order(probability, decreasing = TRUE)[seq_len(top)] - 1L)
+    sort(.qv_top_indices(probability, top) - 1L)
   } else {
     seq_along(state) - 1L
   }
@@ -39,7 +42,66 @@
 
 .qv_state_upper <- function(probability) {
   maximum <- max(probability, 1e-12)
-  min(1.08, max(0.05, maximum * 1.12))
+  min(1.08, maximum * 1.12)
+}
+
+# Fixed animation indices can omit *all* populated states on a given frame.
+# Always calculate coverage from the rows displayed, without renormalizing.
+.qv_basis_caption <- function(data) {
+  total <- 2^nchar(data$basis[[1L]])
+  if (nrow(data) == total) return("Basis state")
+  percent <- min(100, 100 * sum(data$probability))
+  shown <- if (percent > 99.9 && percent < 100 - 1e-7) {
+    ">99.9"
+  } else {
+    sprintf("%.3g", percent)
+  }
+  sprintf("Basis (%d/%.0f)  \u00b7  %s%% shown", nrow(data), total, shown)
+}
+
+.qv_probability_labels <- function(probability) {
+  ifelse(
+    probability < 1e-14, "",
+    ifelse(probability < 0.001, sprintf("%.2g", probability), sprintf("%.3f", probability))
+  )
+}
+
+# Keep the tick labels short enough for the reserved left margin.
+.qv_probability_axis <- function(upper) {
+  exponent <- if (upper < 0.1) floor(log10(upper)) else 0
+  scale <- 10^exponent
+  ticks <- pretty(c(0, upper / scale), n = 5L)
+  ticks <- ticks[ticks >= 0 & ticks <= upper / scale]
+  title <- if (exponent == 0) {
+    "Probability"
+  } else {
+    as.expression(substitute("Probability" ~ group("(", 10^power, ")"),
+                             list(power = exponent)))
+  }
+  list(at = ticks * scale, labels = format(ticks, trim = TRUE, digits = 3), title = title)
+}
+
+# The mono palette has identical grays for positive and negative angles.
+# Mark the sign directly on the ket. Zero and undefined phases are unmarked.
+.qv_basis_ticks <- function(data, palette, decimal = FALSE) {
+  if (palette$name != "mono" && !decimal) return(.qv_ket_expression)
+  basis <- data$basis
+  phase <- data$phase
+  function(labels) {
+    rows <- match(labels, basis)
+    kets <- if (decimal) {
+      as.expression(as.character(data$index[rows]))
+    } else {
+      .qv_ket_expression(labels)
+    }
+    if (palette$name != "mono") return(kets)
+    angles <- phase[rows]
+    for (i in which(!is.na(angles) & abs(angles) > 1e-14)) {
+      mark <- if (angles[i] > 0) "+" else "-"
+      kets[[i]] <- substitute(ket^sign, list(ket = kets[[i]], sign = mark))
+    }
+    kets
+  }
 }
 
 .qv_phase_colors <- function(phase, palette, levels = 256L) {
@@ -60,6 +122,9 @@
     restore_par = TRUE,
     compact = FALSE) {
   count <- nrow(data)
+  caption <- .qv_basis_caption(data)
+  bits <- nchar(data$basis[[1L]])
+  vertical <- count > 8L || (count > 3L && bits > 6L)
   if (is.null(upper)) upper <- .qv_state_upper(data$probability)
   upper <- max(upper, .qv_state_upper(data$probability))
   if (isTRUE(restore_par)) {
@@ -67,9 +132,9 @@
     on.exit(graphics::par(old_parameters), add = TRUE)
   }
   state_margins <- if (isTRUE(compact)) {
-    c(if (count > 8L) 4.2 else 3.25, 3.35, 2.8, 3.05)
+    c(if (vertical) 4.2 else 3.25, 3.35, 2.8, 3.05)
   } else {
-    c(if (count > 8L) 6.2 else 4.8, 4.25, 3.55, 4.15)
+    c(if (vertical) 6.2 else 4.8, 4.25, 3.55, 4.15)
   }
   graphics::par(
     bg = palette$background,
@@ -84,10 +149,9 @@
   graphics::plot.window(xlim = c(0.4, count + 0.6), ylim = c(0, upper), xaxs = "i")
   .qv_fill_figure(palette$background)
 
-  ticks <- pretty(c(0, upper), n = 5L)
-  ticks <- ticks[ticks >= 0 & ticks <= upper]
+  ticks <- .qv_probability_axis(upper)
   if (isTRUE(palette$grid_visible)) {
-    graphics::abline(h = ticks, col = palette$grid, lwd = 0.8)
+    graphics::abline(h = ticks$at, col = palette$grid, lwd = 0.8)
   }
   fills <- .qv_phase_colors(data$phase, palette)
   graphics::rect(
@@ -98,20 +162,35 @@
     col = fills,
     border = NA
   )
+  label_cex <- if (count > 20L) 0.58 else palette$label_cex
+  available <- if (vertical) {
+    graphics::par("mai")[1L] - 2.4 * graphics::par("csi")
+  } else {
+    graphics::par("pin")[1L] * 0.91 / (count + 0.2)
+  }
+  # Reserve the sign in every frame so the axis does not move during a GIF.
+  sample_ticks <- data
+  sample_ticks$phase <- pi / 2
+  widest <- .qv_basis_ticks(sample_ticks, palette)(data$basis)
+  label_cex <- .qv_fit_cex(widest, available, label_cex, minimum = 0.55, units = "inches")
+  # Use exact zero-based indices when bitstrings cannot fit.
+  decimal <- max(graphics::strwidth(widest, cex = label_cex, units = "inches")) > available
+  ticks_x <- .qv_basis_ticks(data, palette, decimal)(data$basis)
+  if (decimal) caption <- sub("^Basis( state)?", "Index", caption)
   graphics::axis(
     1,
     at = seq_len(count),
-    labels = .qv_ket_expression(data$basis),
-    las = if (count > 8L) 2 else 1,
+    labels = ticks_x,
+    las = if (vertical) 2 else 1,
     tick = palette$axis_ticks,
     tck = -0.012,
     col.axis = palette$muted,
-    cex.axis = if (count > 20L) 0.58 else palette$label_cex
+    cex.axis = label_cex
   )
   graphics::axis(
     2,
-    at = ticks,
-    labels = format(ticks, trim = TRUE, digits = 3),
+    at = ticks$at,
+    labels = ticks$labels,
     las = 1,
     tick = palette$axis_ticks,
     tck = -0.012,
@@ -119,32 +198,34 @@
   )
   graphics::box(bty = "l", col = palette$foreground, lwd = 0.7)
   graphics::mtext(
-    "Probability",
+    ticks$title,
     side = 2,
     line = if (isTRUE(compact)) 2.05 else 2.65,
     col = palette$foreground,
     cex = palette$label_cex
   )
   graphics::mtext(
-    "Basis state",
+    caption,
     side = 1,
     line = if (isTRUE(compact)) {
-      if (count > 8L) 3.35 else 2.15
-    } else if (count > 8L) {
+      if (vertical) 3.35 else 2.15
+    } else if (vertical) {
       4.95
     } else {
       3.05
     },
     col = palette$foreground,
-    cex = palette$label_cex
+    cex = .qv_fit_cex(caption, count + 0.2, palette$label_cex)
   )
   .qv_title(main, subtitle, palette, line = if (isTRUE(compact)) 1.05 else 1.45)
 
   if (count <= 16L) {
-    labels <- ifelse(data$probability >= 0.0005, formatC(data$probability, 3, format = "f"), "")
+    labels <- .qv_probability_labels(data$probability)
+    # On compact devices prefer an unobstructed chart to overlapping values.
+    labels[graphics::strwidth(labels, cex = palette$annotation_cex) > 0.93] <- ""
     graphics::text(
       seq_len(count),
-      pmin(data$probability + upper * 0.022, upper * 0.975),
+      pmin(data$probability + upper * 0.04, upper * 0.975),
       labels,
       col = palette$foreground,
       cex = palette$annotation_cex,
@@ -174,6 +255,9 @@
 }
 
 .qv_plot_state_ggplot <- function(data, palette, main, subtitle, theme) {
+  ticks_x <- .qv_basis_ticks(data, palette)
+  caption <- .qv_basis_caption(data)
+  vertical <- nrow(data) > 8L || (nrow(data) > 3L && nchar(data$basis[[1L]]) > 6L)
   phase <- ifelse(is.na(data$phase), 0, data$phase)
   data$phase_for_fill <- phase
   data$basis <- factor(data$basis, levels = data$basis)
@@ -190,7 +274,7 @@
       labels = .qv_phase_expression(),
       name = expression("Phase, " * arg(psi))
     ) +
-    ggplot2::scale_x_discrete(labels = .qv_ket_expression) +
+    ggplot2::scale_x_discrete(labels = ticks_x) +
     ggplot2::scale_y_continuous(
       limits = c(0, .qv_state_upper(data$probability)),
       expand = ggplot2::expansion(mult = c(0, 0.02))
@@ -198,14 +282,14 @@
     ggplot2::labs(
       title = main,
       subtitle = subtitle,
-      x = "Basis state",
+      x = caption,
       y = "Probability"
     ) +
     theme_quantum(theme) +
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(
-        angle = if (nrow(data) > 12L) 90 else 0,
-        hjust = if (nrow(data) > 12L) 1 else 0.5,
+        angle = if (vertical) 90 else 0,
+        hjust = if (vertical) 1 else 0.5,
         vjust = 0.5
       )
     )
@@ -237,12 +321,14 @@
 #' Plot a quantum state
 #'
 #' Bar height represents probability and fill color represents complex phase.
+#' The mono preset adds phase signs to the basis labels. When only a subset
+#' of the basis is shown, the axis reports its share of the total probability.
 #' The default base-graphics engine always draws immediately and returns the
 #' plotted data invisibly, whether or not optional packages are installed.
 #'
 #' @param x A complex statevector or `qv_result`.
 #' @param top Maximum number of basis states to display, selected by
-#'   probability. Use `NULL` for an automatic limit.
+#'   probability. The default shows up to 32 basis states.
 #' @param theme A qvivid preset: `"nature"`, `"npj"`, `"colorblind"`,
 #'   `"dark"`, `"light"`, or `"mono"`.
 #' @param engine Rendering engine. `"base"` (the default) draws immediately
@@ -419,7 +505,7 @@ theme_quantum <- function(
   )
 }
 
-.qv_draw_measurement <- function(x, y, color, palette) {
+.qv_draw_measurement <- function(x, y, clbit, color, palette) {
   graphics::rect(
     x - 0.13,
     y - 0.21,
@@ -445,6 +531,11 @@ theme_quantum <- function(
     lwd = 1.05
   )
   graphics::points(x + 0.054, y - 0.012, pch = 16, cex = 0.18, col = palette$foreground)
+  graphics::text(
+    x + 0.18, y,
+    as.expression(substitute(italic(c)[index], list(index = clbit))),
+    adj = c(0, 0.5), col = palette$foreground, cex = palette$annotation_cex
+  )
   invisible(NULL)
 }
 
@@ -517,9 +608,13 @@ theme_quantum <- function(
     qubits <- operation$qubits
 
     if (identical(operation$type, "measure")) {
-      for (qubit in qubits) {
-        .qv_draw_measurement(index, qubit, color, palette)
+      for (wire in seq_along(qubits)) {
+        .qv_draw_measurement(index, qubits[wire], operation$clbits[wire], color, palette)
       }
+    } else if (identical(operation$name, "CU")) {
+      graphics::segments(index, min(qubits), index, max(qubits), col = color, lwd = 1.8)
+      graphics::points(index, qubits[1L], pch = 16, col = color, cex = 1.05)
+      .qv_draw_gate_box(index, qubits[2L], operation$label, color, palette)
     } else if (identical(operation$name, "CX")) {
       graphics::segments(index, min(qubits), index, max(qubits), col = color, lwd = 1.8)
       graphics::points(index, qubits[1L], pch = 16, col = color, cex = 1.05)
@@ -708,8 +803,9 @@ plot_execution <- function(
   }
   theme <- .qv_match_theme(theme)
   if (is.null(result$trajectory)) {
-    if (!is.null(step)) {
-      .qv_abort("Selecting `step` requires a simulation recorded with `record = TRUE`.")
+    if (!is.null(step) &&
+        (!.qv_is_whole_number(step) || step != length(result$circuit$operations))) {
+      .qv_abort("Selecting an earlier `step` requires a simulation recorded with `record = TRUE`.")
     }
     frame <- list(
       step = length(result$circuit$operations),

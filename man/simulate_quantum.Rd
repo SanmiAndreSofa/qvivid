@@ -42,7 +42,7 @@ trajectory_data(result, include_zero = TRUE)
 }
 \value{
 \code{simulate_quantum()} returns a \code{qv_result}. The following named
-elements form the stable qvivid 0.1.x result schema:
+elements form the stable qvivid 0.2.x result schema:
 \describe{
   \item{\code{circuit}}{The input \code{qv_circuit}.}
   \item{\code{state}}{The final complex statevector. Qubit 1 is the

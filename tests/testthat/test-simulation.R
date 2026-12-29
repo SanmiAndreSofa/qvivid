@@ -352,6 +352,11 @@ test_that("result and tidy-data schemas remain stable for 0.1.x", {
   expect_type(unsampled$counts$probability, "double")
 })
 
+test_that("sampling allows for workspace even for a single shot", {
+  estimate <- .qv_simulation_memory(quantum_circuit(16), "native", FALSE, 1)
+  expect_gt(estimate$components[["sampling"]], 2^16 * 16)
+})
+
 test_that("memory guard rejects unsafe estimates before allocation", {
   estimated <- .qv_simulation_memory(
     quantum_circuit(3) |> gate_h(1) |> measure_all(),

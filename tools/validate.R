@@ -5,6 +5,11 @@ source_order <- c(
   "R/utils.R",
   "R/circuit.R",
   "R/gates.R",
+  "R/composition.R",
+  "R/entanglement.R",
+  "R/observables.R",
+  "R/counts.R",
+  "R/pauli-plot.R",
   "R/simulate.R",
   "R/visualize.R",
   "R/bloch.R",
@@ -55,6 +60,12 @@ expected <- c(1 / sqrt(2), 0, 0, 1 / sqrt(2)) + 0i
 assert_close(result$state, expected, label = "Bell amplitudes")
 assert_close(sum(Mod(result$state)^2), 1, label = "Bell norm")
 assert_close(sum(result$probabilities), 1, label = "stored probabilities")
+assert_close(pauli_stats(result, c("XX", "YY", "ZZ"))$expectation,
+             c(1, -1, 1), label = "Bell correlations")
+assert_close(entanglement_entropy(result, 1), 1, label = "Bell entropy")
+assert_close(marginal_probabilities(result, 2)$probability, c(0.5, 0.5),
+             label = "Bell marginal")
+stopifnot(sum(measurement_data(result)$count) == 4096)
 stopifnot(
   inherits(result, "qv_result"),
   identical(sort(result$counts$basis), c("00", "11")),

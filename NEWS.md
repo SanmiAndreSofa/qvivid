@@ -1,3 +1,18 @@
+# qvivid 0.2.0
+
+- Run unrecorded native circuits on one private state buffer. Specialize X,
+  diagonal, CX, CZ and SWAP updates. Group sampled outcomes before turning
+  them into bit strings and avoid formatting every amplitude for a summary.
+- Add `compose_circuit()`, `inverse_circuit()`, `gate_controlled()` and
+  `gate_ccx()` without changing the circuit or result schema.
+- Compute exact Pauli expectations and variances, ordered marginal
+  probabilities, pure-state fidelity, reduced states and entanglement entropy.
+- Compare terminal shot frequencies to exact probabilities with
+  `measurement_data()` and `plot_counts()`. Track Pauli correlations with
+  `trajectory_pauli()` and `plot_pauli()`. Both views support figure export.
+- Show hidden probability mass in truncated state views, mark measurement
+  destinations, and improve small probability axes and monochrome phase cues.
+
 # qvivid 0.1.3
 
 ## CRAN maintenance

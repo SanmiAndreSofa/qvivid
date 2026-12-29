@@ -49,7 +49,8 @@ qv_palette(
 }
 \arguments{
   \item{x}{A statevector, simulation result, or circuit for the method.}
-  \item{top}{Maximum basis states selected by probability.}
+  \item{top}{Maximum basis states selected by probability, defaulting to
+  at most 32. Ties are resolved in increasing basis order.}
   \item{theme}{Nature-style, npj-inspired, colorblind, dark, light, or monochrome preset.}
   \item{engine}{Rendering engine. \code{"base"} (the default) draws
   immediately and returns the plotted data invisibly. \code{"ggplot2"}
@@ -59,7 +60,9 @@ qv_palette(
   \item{main, subtitle}{Optional plot title and subtitle.}
   \item{circuit}{A \code{qv_circuit}.}
   \item{result}{A \code{qv_result}.}
-  \item{step}{Optional recorded execution step.}
+  \item{step}{Optional execution step. The final step (default) can be
+  selected even without a recorded trajectory. Earlier steps require
+  \code{record = TRUE}.}
   \item{highlight}{Optional operation index emphasized in the circuit.}
   \item{base_size}{Optional base ggplot2 text size; the preset supplies a default.}
   \item{...}{Arguments passed from S3 methods.}
@@ -75,4 +78,14 @@ Plots phase-aware probability bars, themed circuit diagrams, and synchronized
 circuit/state execution views. Probability is encoded by bar height and complex
 phase by cyclic fill color. The default state-plot behavior does not depend on
 ggplot2 or any other suggested package being installed.
+}
+\details{
+When a subset of states is displayed, the horizontal axis reports both
+the fraction of basis states shown and their combined probability. The
+bars retain their original probabilities. Where binary labels do not fit,
+the base renderer uses zero-based decimal indices on an axis titled
+\dQuote{Index}. In the monochrome preset the
+superscript plus and minus signs on basis labels indicate the sign of
+the amplitude's phase in radians. Zero and undefined phases are unmarked.
+Circuit measurement symbols show the destination classical bit.
 }

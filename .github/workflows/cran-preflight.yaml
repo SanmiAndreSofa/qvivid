@@ -294,7 +294,7 @@ jobs:
               call. = FALSE
             )
           }
-          if (packageVersion("qvivid") != package_version("0.1.3")) {
+          if (packageVersion("qvivid") != package_version("0.2.0")) {
             stop("The native sanitizer smoke loaded the wrong qvivid version.", call. = FALSE)
           }
 
@@ -331,6 +331,13 @@ jobs:
             }
             native <- native_result$state
             reference <- reference_result$state
+            batch <- simulate_quantum(
+              circuit, initial_state = initial_state, backend = "native"
+            )
+            if (!identical(initial_state, original_state) ||
+                !isTRUE(max(Mod(batch$state - reference)) <= 2e-12)) {
+              stop(sprintf("Native batch mismatch for %s.", label), call. = FALSE)
+            }
             difference <- max(Mod(native - reference))
             if (!is.finite(difference) || difference > 2e-12) {
               stop(
@@ -463,6 +470,12 @@ jobs:
             )
           }
 
+          bell <- quantum_circuit(2L) |>
+            gate_h(1L) |>
+            gate_cx(1L, 2L) |>
+            simulate_quantum(backend = "native")
+          means <- pauli_stats(bell, c("XX", "YY", "ZZ"))$expectation
+          stopifnot(max(abs(means - c(1, -1, 1))) < 1e-12)
           cat("Native sanitizer parity smoke passed.\n")
           RS
             smoke_exit="${PIPESTATUS[0]}"

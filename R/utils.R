@@ -11,7 +11,7 @@
   if (!.qv_is_whole_number(n_qubits) || n_qubits < 1L || n_qubits > 30L) {
     .qv_abort("`n_qubits` must be one whole number between 1 and 30.")
   }
-  as.integer(n_qubits)
+  as.integer(round(n_qubits))
 }
 
 .qv_validate_qubits <- function(qubits, n_qubits, argument = "qubits") {
@@ -20,7 +20,7 @@
     .qv_abort("`%s` must contain one or more whole-number qubit indices.", argument)
   }
 
-  qubits <- as.integer(qubits)
+  qubits <- round(qubits)
   if (any(qubits < 1L | qubits > n_qubits)) {
     .qv_abort(
       "`%s` must use one-based indices between 1 and %d.",
@@ -31,7 +31,7 @@
   if (anyDuplicated(qubits)) {
     .qv_abort("`%s` cannot contain duplicate indices.", argument)
   }
-  qubits
+  as.integer(qubits)
 }
 
 .qv_validate_matrix <- function(matrix, n_qubits, tolerance = 1e-10) {
@@ -113,18 +113,20 @@
 }
 
 .qv_state_nqubits <- function(state) {
-  if (!is.atomic(state) || length(state) < 2L ||
+  if (!is.atomic(state) || !is.null(dim(state)) || length(state) < 2L ||
       !(is.numeric(state) || is.complex(state))) {
     .qv_abort("A state must be a numeric or complex vector with at least two amplitudes.")
   }
-  n_qubits <- log2(length(state))
-  if (abs(n_qubits - round(n_qubits)) > sqrt(.Machine$double.eps)) {
+  n_qubits <- round(log2(length(state)))
+  if (length(state) != 2^n_qubits) {
     .qv_abort("Statevector length must be an exact power of two.")
   }
-  as.integer(round(n_qubits))
+  as.integer(n_qubits)
 }
 
-.qv_validate_state <- function(state, n_qubits, tolerance = 1e-10) {
+.qv_state_tolerance <- 1e-9
+
+.qv_validate_state <- function(state, n_qubits, tolerance = .qv_state_tolerance) {
   if (.qv_state_nqubits(state) != n_qubits) {
     .qv_abort("Initial state length must equal 2^n_qubits (%d).", 2^n_qubits)
   }
@@ -136,22 +138,38 @@
   state
 }
 
+.qv_byte_labels <- do.call(paste0, lapply(7:0, function(k) {
+  bitwAnd(bitwShiftR(0:255, k), 1L)
+}))
+
 .qv_basis_labels <- function(n_qubits, indices = seq.int(0, 2^n_qubits - 1)) {
-  vapply(
-    indices,
-    function(index) {
-      bits <- bitwAnd(bitwShiftR(as.integer(index), 0:(n_qubits - 1L)), 1L)
-      paste0(rev(bits), collapse = "")
-    },
-    character(1)
-  )
+  if (!length(indices)) return(character())
+  # Format at most eight bits per lookup, even for very wide registers.
+  indices <- as.integer(indices)
+  chunks <- seq.int(0L, n_qubits - 1L, by = 8L)
+  parts <- lapply(rev(chunks), function(k) {
+    value <- .qv_byte_labels[bitwAnd(bitwShiftR(indices, k), 255L) + 1L]
+    if (n_qubits - k >= 8L) value else substring(value, 9L - (n_qubits - k))
+  })
+  do.call(paste0, parts)
+}
+
+.qv_top_indices <- function(probability, top) {
+  # Partial selection avoids sorting every amplitude. Break ties in basis order.
+  n <- length(probability)
+  if (top >= n) return(order(probability, decreasing = TRUE))
+  kth <- n - top + 1L
+  cutoff <- sort.int(probability, partial = kth)[kth]
+  above <- which(probability > cutoff)
+  ties <- which(probability == cutoff)
+  c(above[order(probability[above], decreasing = TRUE)],
+    ties[seq_len(top - length(above))])
 }
 
 .qv_state_data_indices <- function(state, indices, tolerance) {
   n_qubits <- .qv_state_nqubits(state)
-  state <- as.complex(state)
   indices <- as.integer(indices)
-  amplitudes <- state[indices + 1L]
+  amplitudes <- as.complex(state[indices + 1L])
   probability <- Mod(amplitudes)^2
   data.frame(
     index = indices,
@@ -382,7 +400,7 @@
 #' @param x A complex statevector or a `qv_result`.
 #' @param include_zero Include amplitudes whose probability is effectively zero.
 #' @param tolerance Numerical threshold used when identifying zero amplitudes.
-#' @return A data frame whose columns are stable throughout qvivid 0.1.x:
+#' @return A data frame whose columns are stable throughout qvivid 0.2.x:
 #'   integer `index` (zero-based statevector index), character `basis`
 #'   (highest-numbered qubit first), and numeric `real`, `imaginary`,
 #'   `magnitude`, `probability`, and `phase`. `phase` is `NA` when probability
@@ -395,12 +413,10 @@ state_data <- function(x, include_zero = TRUE, tolerance = 1e-14) {
     state <- x
   }
 
-  state <- as.complex(state)
-  probability <- Mod(state)^2
   indices <- if (isTRUE(include_zero)) {
     seq_along(state) - 1L
   } else {
-    which(probability > tolerance) - 1L
+    which(Mod(state)^2 > tolerance) - 1L
   }
   data <- .qv_state_data_indices(state, indices, tolerance)
   rownames(data) <- NULL

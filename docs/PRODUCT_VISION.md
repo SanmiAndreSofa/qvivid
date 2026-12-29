@@ -28,30 +28,33 @@ result, and plotting interfaces explicit and testable.
 
 ## Current foundation
 
-The current 0.1.x release series includes:
+The 0.2.0 development version includes:
 
 - a `qv_circuit` object with one-based qubits, standard one- and two-qubit
-  gates, rotation gates, custom unitaries, and terminal measurement mapping;
+  gates, rotations, controlled operations, custom unitaries, composition,
+  inversion, and terminal measurement mapping;
 - exact statevector simulation through a readable R backend and compiled C
   kernels;
 - normalized custom initial states, seeded terminal-shot sampling, optional
   gate-by-gate recording, and a pre-allocation memory guard;
 - stable circuit, result, count, state-data, and trajectory schemas for the
   initial release series;
-- circuit, state, synchronized execution, and reduced-state Bloch plots;
+- pure-state fidelity, reduced states, entanglement entropy and Pauli moments;
+- circuit, state, synchronized execution, readout, correlation and Bloch plots;
 - six visual presets, manuscript-sized PDF/SVG/PNG/TIFF export, and optional
   state and Bloch GIF output;
 - deterministic native-versus-reference comparisons, randomized circuit tests,
   compact-device visual tests, and cross-platform package checks.
 
-Mid-circuit measurement, density matrices, noise models, large-unitary support,
+Mid-circuit measurement, mixed-state evolution, noise models, large-unitary support,
 specialized backends, remote execution, and interactive graphics are not part
-of the current 0.1.x scope.
+of the current 0.2.0 scope.
 
 ## Visualization work
 
 The current plots show state probability and phase, circuit structure,
-execution position, and single-qubit reduced states. Planned additions are
+execution position, shot frequencies, Pauli moments and single-qubit reduced
+states. Planned additions are
 driven by specific quantities that users need to inspect:
 
 - real and imaginary amplitude views;
@@ -72,16 +75,15 @@ interpretations of simulator state.
 
 ## Performance work
 
-The current implementation has direct one- and two-qubit C kernels, a readable
-reference backend, a memory estimator, and a benchmark script. Further work
-will be accepted only with measured improvements and numerical agreement with
-the reference implementation.
+The current implementation batches native gates, specializes common fixed
+matrices and uses packed measurement outcomes. The reference engine and
+[installed benchmarks](PERFORMANCE.md) provide independent accuracy and
+performance checks.
 
 The planned order is:
 
-1. establish repeatable runtime and memory baselines by qubit count and circuit
-   type;
-2. add specialized kernels for common fixed gates;
+1. extend the runtime and allocation baselines with peak memory across hosts;
+2. profile remaining rotation and Clifford gates for specialization;
 3. add parameter binding and gate fusion without rebuilding circuits;
 4. tune memory access and evaluate SIMD and bounded multithreading;
 5. batch parameter sweeps and observable calculations;

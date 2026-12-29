@@ -166,7 +166,7 @@
 #'   trajectory.
 #' @param file Destination ending in `.pdf`, `.svg`, `.png`, or `.tiff`.
 #' @param view One of `"auto"`, `"state"`, `"circuit"`,
-#'   `"execution"`, or `"bloch"`.
+#'   `"execution"`, `"bloch"`, `"counts"`, or `"pauli"`.
 #' @param size Journal width preset: `"double"` (183 mm) or `"single"`
 #'   (89 mm).
 #' @param width,height Optional custom dimensions interpreted in `units`.
@@ -178,6 +178,7 @@
 #' @param qubit One-based qubit index for a Bloch view.
 #' @param main,subtitle Optional figure title and subtitle.
 #' @param overwrite Replace an existing destination.
+#' @param strings,qubits Pauli words and optional ordered wires for the Pauli view.
 #' @return A `qv_export` object describing the created file.
 #' @examples
 #' result <- quantum_circuit(1L) |>
@@ -190,7 +191,7 @@
 save_quantum_plot <- function(
     x,
     file,
-    view = c("auto", "state", "circuit", "execution", "bloch"),
+    view = c("auto", "state", "circuit", "execution", "bloch", "counts", "pauli"),
     size = c("double", "single"),
     width = NULL,
     height = NULL,
@@ -202,7 +203,9 @@ save_quantum_plot <- function(
     qubit = 1L,
     main = NULL,
     subtitle = NULL,
-    overwrite = FALSE) {
+    overwrite = FALSE,
+    strings = NULL,
+    qubits = NULL) {
   if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) {
     .qv_abort("`file` must be one non-empty output path.")
   }
@@ -220,6 +223,8 @@ save_quantum_plot <- function(
     )
   }
 
+  # Before the counts view, "c" uniquely selected the circuit view.
+  if (identical(view, "c")) view <- "circuit"
   view <- .qv_figure_view(x, match.arg(view))
   size <- match.arg(size)
   units <- match.arg(units)
@@ -247,6 +252,8 @@ save_quantum_plot <- function(
       view,
       state = 0.62,
       circuit = 0.50,
+      counts = 0.76,
+      pauli = 0.66,
       execution = 0.82,
       bloch = 1
     )
@@ -293,6 +300,10 @@ save_quantum_plot <- function(
       main = main,
       subtitle = subtitle
     )
+  } else if (identical(view, "pauli")) {
+    plot_pauli(x, strings, qubits, theme, main, subtitle)
+  } else if (identical(view, "counts")) {
+    plot_counts(x, top = top, theme = theme, main = main, subtitle = subtitle)
   } else if (identical(view, "circuit")) {
     circuit <- if (inherits(x, "qv_result")) x$circuit else x
     plot_circuit(circuit, theme = theme, main = main, subtitle = subtitle)

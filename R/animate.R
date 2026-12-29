@@ -24,13 +24,13 @@
   if (!.qv_is_whole_number(top) || top < 1L) {
     .qv_abort("`top` must be NULL or one positive whole number.")
   }
-  top <- min(as.integer(top), state_count)
+  top <- as.integer(min(top, state_count))
   score <- numeric(state_count)
   for (frame in result$trajectory) {
     score <- pmax(score, Mod(frame$state)^2)
   }
   indices <- if (top < state_count) {
-    sort(order(score, decreasing = TRUE)[seq_len(top)] - 1L)
+    sort(.qv_top_indices(score, top) - 1L)
   } else {
     seq_len(state_count) - 1L
   }
@@ -255,7 +255,7 @@ animate_state <- function(
     plotted <- FALSE
     tryCatch(
       {
-        vector <- bloch_vector(frame$state, qubit = qubit)
+      vector <- .qv_bloch_from_trajectory(trajectory[index, , drop = FALSE])
         frame_trail <- if (isTRUE(trail)) {
           trajectory[seq_len(index), , drop = FALSE]
         } else {

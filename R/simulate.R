@@ -1,6 +1,7 @@
 .qv_native_available <- function() {
   is.loaded("qv_apply_1q", PACKAGE = "qvivid") &&
-    is.loaded("qv_apply_2q", PACKAGE = "qvivid")
+    is.loaded("qv_apply_2q", PACKAGE = "qvivid") &&
+    is.loaded("qv_apply_batch", PACKAGE = "qvivid")
 }
 
 .qv_format_memory <- function(bytes) {
@@ -37,9 +38,8 @@
     0
   }
 
-  # Constructing the default state can briefly retain its zero-filled tail and
-  # assembled vector. Native kernels likewise duplicate the current state
-  # once. The readable R backend also constructs index, amplitude,
+  # Native execution takes a private copy of the input state.
+  # The readable R backend also constructs index, amplitude,
   # matrix-product, and copy-on-write temporaries; four state-equivalents is a
   # deliberately conservative bound when it applies gates.
   workspace_states <- if (unitary_count == 0L || identical(backend, "native")) {
@@ -52,12 +52,12 @@
   # double probability vector.
   probability_bytes <- dimension * 16
 
-  # Sampling currently materializes sampled indices, a classical-bit matrix,
-  # and character labels. This deliberately overestimates their live peak.
+  # Allow for the sampling probability copy and alias/index work tables,
+  # plus sampled indices, packed keys, grouping, and outcome labels.
   sampling_bytes <- if (is.null(shots)) {
     0
   } else {
-    as.double(shots) * (64 + 8 * as.double(circuit$n_clbits))
+    dimension * 24 + as.double(shots) * (64 + 8 * as.double(circuit$n_clbits))
   }
   metadata_bytes <- if (isTRUE(record)) {
     512 * (as.double(length(circuit$operations)) + 1)
@@ -188,46 +188,41 @@
 }
 
 .qv_measurement_map <- function(circuit) {
-  measurements <- Filter(
-    function(operation) identical(operation$type, "measure"),
-    circuit$operations
-  )
-  if (!length(measurements)) {
+  if (!.qv_has_measurement(circuit)) {
     count <- min(circuit$n_qubits, circuit$n_clbits)
     return(data.frame(qubit = seq_len(count), clbit = seq_len(count)))
   }
-  data.frame(
-    qubit = measurements[[1L]]$qubits,
-    clbit = measurements[[1L]]$clbits
-  )
+  last <- circuit$operations[[length(circuit$operations)]]
+  data.frame(qubit = last$qubits, clbit = last$clbits)
 }
 
-.qv_sample_counts <- function(state, circuit, shots, seed) {
+.qv_pack_bits <- function(indices, from, to) {
+  if (identical(from, to) && identical(from, seq_along(from))) {
+    return(bitwAnd(indices, as.integer(2^length(from) - 1)))
+  }
+  packed <- integer(length(indices))
+  for (i in seq_along(from)) {
+    bit <- bitwAnd(bitwShiftR(indices, from[i] - 1L), 1L)
+    packed <- bitwOr(packed, bitwShiftL(bit, to[i] - 1L))
+  }
+  packed
+}
+
+.qv_sample_counts <- function(probability, circuit, shots, seed) {
   if (!is.null(seed)) {
     set.seed(seed)
   }
-  probability <- Mod(state)^2
-  sampled <- sample.int(length(state), size = shots, replace = TRUE, prob = probability) - 1L
+  sampled <- sample.int(length(probability), size = shots, replace = TRUE, prob = probability) - 1L
   mapping <- .qv_measurement_map(circuit)
-  classical <- matrix(0L, nrow = shots, ncol = circuit$n_clbits)
-
-  for (index in seq_len(nrow(mapping))) {
-    classical[, mapping$clbit[index]] <- bitwAnd(
-      bitwShiftR(sampled, mapping$qubit[index] - 1L),
-      1L
-    )
-  }
-  labels <- apply(
-    classical[, rev(seq_len(circuit$n_clbits)), drop = FALSE],
-    1L,
-    paste0,
-    collapse = ""
-  )
-  observed <- sort(table(labels), decreasing = TRUE)
+  packed <- .qv_pack_bits(sampled, mapping$qubit, mapping$clbit)
+  # Group only observed keys, even if an output bit is mapped to c30.
+  keys <- sort(unique(packed))
+  counts <- tabulate(match(packed, keys), nbins = length(keys))
+  ranked <- order(counts, decreasing = TRUE, method = "radix")
   data.frame(
-    basis = names(observed),
-    count = as.integer(observed),
-    probability = as.integer(observed) / shots,
+    basis = .qv_basis_labels(circuit$n_clbits, keys[ranked]),
+    count = counts[ranked],
+    probability = counts[ranked] / shots,
     stringsAsFactors = FALSE,
     row.names = NULL
   )
@@ -250,7 +245,7 @@
 #'   statevector, initialization and backend workspace, probability
 #'   temporaries, sampling, and any recorded trajectory.
 #' @return A `qv_result`. Its named elements are stable throughout qvivid
-#'   0.1.x: `circuit` (the input `qv_circuit`), `state` (the final complex
+#'   0.2.x: `circuit` (the input `qv_circuit`), `state` (the final complex
 #'   statevector), `probabilities` (exact probabilities in statevector order),
 #'   `counts` (a data frame with `basis`, `count`, and `probability` columns),
 #'   `shots`, `seed`, `backend`, `elapsed` (seconds), `trajectory` (or `NULL`),
@@ -276,6 +271,8 @@ simulate_quantum <- function(
       (!.qv_is_whole_number(seed) || seed < 0L || seed > .Machine$integer.max)) {
     .qv_abort("`seed` must be NULL or one non-negative integer.")
   }
+  if (!is.null(shots)) shots <- as.integer(round(shots))
+  if (!is.null(seed)) seed <- as.integer(round(seed))
   if (!is.logical(record) || length(record) != 1L || is.na(record)) {
     .qv_abort("`record` must be TRUE or FALSE.")
   }
@@ -298,36 +295,47 @@ simulate_quantum <- function(
   )
 
   dimension <- 2^circuit$n_qubits
-  state <- if (is.null(initial_state)) {
-    c(1 + 0i, rep(0 + 0i, dimension - 1L))
+  if (is.null(initial_state)) {
+    state <- complex(dimension)
+    state[1L] <- 1 + 0i
   } else {
-    .qv_validate_state(initial_state, circuit$n_qubits)
+    state <- .qv_validate_state(initial_state, circuit$n_qubits, tolerance = 1e-10)
   }
 
-  trajectory <- if (isTRUE(record)) {
-    list(list(step = 0L, label = "Initial", operation = NULL, state = state))
-  } else {
-    NULL
+  trajectory <- NULL
+  if (record) {
+    trajectory <- vector("list", length(circuit$operations) + 1L)
+    trajectory[[1L]] <- list(step = 0L, label = "Initial", operation = NULL, state = state)
   }
   started <- proc.time()[["elapsed"]]
-  for (index in seq_along(circuit$operations)) {
-    operation <- circuit$operations[[index]]
-    if (identical(operation$type, "unitary")) {
-      state <- .qv_apply_gate(state, operation$matrix, operation$qubits, backend)
+  if (identical(backend, "native") && !record) {
+    gates <- circuit$operations
+    if (.qv_has_measurement(circuit)) gates[[length(gates)]] <- NULL
+    if (length(gates)) {
+      state <- .Call("qv_apply_batch", state, lapply(gates, "[[", "matrix"),
+                     lapply(gates, "[[", "qubits"), PACKAGE = "qvivid")
     }
-    if (isTRUE(record)) {
-      trajectory[[length(trajectory) + 1L]] <- list(
-        step = as.integer(index),
-        label = operation$label,
-        operation = operation,
-        state = state
-      )
+  } else {
+    for (index in seq_along(circuit$operations)) {
+      operation <- circuit$operations[[index]]
+      if (identical(operation$type, "unitary")) {
+        state <- .qv_apply_gate(state, operation$matrix, operation$qubits, backend)
+      }
+      if (record) {
+        trajectory[[index + 1L]] <- list(
+          step = as.integer(index),
+          label = operation$label,
+          operation = operation,
+          state = state
+        )
+      }
     }
   }
   elapsed <- proc.time()[["elapsed"]] - started
 
-  norm <- sum(Mod(state)^2)
-  if (!is.finite(norm) || abs(norm - 1) > 1e-9) {
+  probabilities <- Mod(state)^2
+  norm <- sum(probabilities)
+  if (!is.finite(norm) || abs(norm - 1) > .qv_state_tolerance) {
     .qv_abort(
       "Simulation violated state normalization (norm %.12g). Please report this circuit.",
       norm
@@ -343,10 +351,10 @@ simulate_quantum <- function(
     )
   } else {
     .qv_sample_counts(
-      state,
+      probabilities,
       circuit,
-      as.integer(shots),
-      if (is.null(seed)) NULL else as.integer(seed)
+      shots,
+      seed
     )
   }
 
@@ -354,10 +362,10 @@ simulate_quantum <- function(
     list(
       circuit = circuit,
       state = state,
-      probabilities = Mod(state)^2,
+      probabilities = probabilities,
       counts = counts,
-      shots = if (is.null(shots)) NULL else as.integer(shots),
-      seed = if (is.null(seed)) NULL else as.integer(seed),
+      shots = shots,
+      seed = seed,
       backend = backend,
       elapsed = unname(elapsed),
       trajectory = trajectory,
@@ -372,7 +380,7 @@ simulate_quantum <- function(
 #'
 #' @param result A `qv_result` created with `record = TRUE`.
 #' @param include_zero Include basis states with zero probability.
-#' @return A data frame with the stable 0.1.x state columns `index`, `basis`,
+#' @return A data frame with the stable 0.2.x state columns `index`, `basis`,
 #'   `real`, `imaginary`, `magnitude`, `probability`, and `phase`, followed by
 #'   integer `step` and character `label` columns for every recorded frame.
 #' @export
@@ -406,15 +414,15 @@ print.qv_result <- function(x, ...) {
       x$elapsed
     )
   )
-  populated <- state_data(x, include_zero = FALSE, tolerance = 1e-12)
-  populated <- populated[order(populated$probability, decreasing = TRUE), , drop = FALSE]
-  shown <- utils::head(populated, 8L)
+  populated <- sum(x$probabilities > 1e-12)
+  indices <- .qv_top_indices(x$probabilities, min(8L, populated))
+  shown <- .qv_state_data_indices(x$state, indices - 1L, 1e-12)
   cat("  Exact state probabilities:\n")
   for (index in seq_len(nrow(shown))) {
     cat(sprintf("    |%s>  %.6f\n", shown$basis[index], shown$probability[index]))
   }
-  if (nrow(populated) > nrow(shown)) {
-    cat(sprintf("    ... and %d more populated states\n", nrow(populated) - nrow(shown)))
+  if (populated > nrow(shown)) {
+    cat(sprintf("    ... and %d more populated states\n", populated - nrow(shown)))
   }
   if (!is.null(x$shots)) {
     cat(sprintf("  %d shots", x$shots))

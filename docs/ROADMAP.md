@@ -54,21 +54,45 @@ performance, or maintenance work needs priority.
   established.
 - Publish a package website from the installed documentation and gallery.
 
-## 0.2 - circuit execution and observables
+## 0.2.0 - development status in priority order
 
-- Specialized kernels for Clifford, phase, controlled, and swap gates.
+Start from the published 0.1.3 code. Keep schema version 1 and the one-based
+qubit convention. Each change needs an example or regression test. Use
+wall-clock measurements on equivalent workloads for performance claims.
+
+- [x] Compare installed native builds with 0.1.3 and qsimulatR, checking
+  numerical agreement. See [measurements and scope](PERFORMANCE.md).
+- [x] Batch unrecorded native gates on one private buffer, specialize common
+  gates, group shots before formatting and bound printed state summaries.
+- [x] Add Pauli moments, ordered marginals, wired classical probabilities,
+  pure-state fidelity, reduced density matrices and bipartition entropy.
+- [x] Show omitted mass, improve tiny probability scales and monochrome
+  phase cues, label measurement destinations, and export readout comparisons
+  and Pauli heatmaps.
+- [x] Add circuit composition, inversion, controlled unitaries and Toffoli.
+- [x] Add local tests for conventions, malformed inputs, seeded sampling,
+  graphics devices and examples.
+- [ ] Check one frozen candidate on Linux, Windows, macOS, R-devel and the
+  supported minimum R, including ASAN and UBSAN, before any CRAN submission.
+
+## Following 0.2 work - circuit execution and observables
+
+- Extend specialization to additional Clifford and rotation gates based on
+  mixed-circuit benchmarks. Track peak RSS as well as R allocations.
 - Multi-controlled gates and bounded arbitrary multi-qubit unitaries.
 - Mid-circuit measurement, reset, conditional operations, and classical-state
   updates.
-- Pauli strings, expectation values, variances, and batched observables.
-- Parameter objects, fast parameter binding, and circuit composition and
-  inversion.
+- Group commuting observables, estimate finite-shot uncertainty, and support
+  weighted Hamiltonians.
+- Parameter objects, fast parameter binding and reusable execution plans.
 - OpenQASM 2 and 3 parsing, validation, import, and export.
-- Circuit folding, grouping, annotations, and scalable vector layout.
+- Circuit folding, grouping, annotations, and scalable vector layout. Test
+  nonadjacent custom gates and large diagrams at journal widths.
+- Add atomic animation export and expose camera options in figure export.
 
 ## 0.3 - quantum information and noise
 
-- Density matrices, partial trace, entropy, fidelity, and concurrence.
+- Mixed-state evolution, mixed-state fidelity and entropy, and concurrence.
 - Kraus channels and configurable device-style noise models.
 - Bloch views for mixed states and noisy trajectories.
 - Density-matrix magnitude and phase views.

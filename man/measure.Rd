@@ -15,7 +15,7 @@ measure_all(circuit)
 \value{A modified \code{qv_circuit}.}
 \description{
 Maps terminal computational-basis measurements from qubits to classical bits.
-Measurements must be terminal in qvivid 0.1.x.
+Measurements must be terminal in qvivid 0.2.x.
 }
 \examples{
 circuit <- quantum_circuit(2, n_clbits = 3) |>

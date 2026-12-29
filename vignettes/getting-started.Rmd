@@ -25,7 +25,7 @@ build_gif <- requireNamespace("gifski", quietly = TRUE) &&
 measurement sampling, tidy inspection, and publication-oriented graphics in
 one R workflow. The simulation core does not require Python. This vignette
 introduces the workflow with a Bell state and documents the data structures
-that remain stable in qvivid 0.1.x.
+that remain stable in qvivid 0.2.x.
 
 ```{r attach}
 library(qvivid)
@@ -61,7 +61,7 @@ result
 result$counts
 ```
 
-Measurement in qvivid 0.1.x is terminal: it samples the final state but does
+Measurement in qvivid is terminal. It samples the final state but does
 not perform mid-circuit collapse, reset, or conditional execution. If a
 circuit has no explicit measurement operation, shot sampling uses the default
 mapping from each available qubit to the matching classical bit.
@@ -93,10 +93,57 @@ For two-qubit custom unitaries, the first qubit supplied to `gate_unitary()`
 is the most-significant qubit in the matrix's local basis order
 `|00>, |01>, |10>, |11>`.
 
+## Inspect correlations and entanglement
+
+For the Bell pair, measuring either qubit alone gives a fair bit. The joint
+state has perfect correlations in X and Z, and opposite outcomes in Y.
+The expectations below are exact, independent of the number of shots.
+
+```{r correlations}
+pauli_stats(result, c("XX", "YY", "ZZ", "IZ"))
+marginal_probabilities(result, 1)
+reduced_density(result, 1)
+entanglement_entropy(result, 1)  # one bit
+measurement_data(result)
+```
+
+For Pauli words and marginal basis labels, the first requested qubit
+corresponds to the leftmost letter or bit. With no explicit selection,
+Pauli words follow the displayed basis order. For example, `"IZ"` acts
+on qubit 1. Classical output follows the circuit's measurement wiring.
+
+```{r sampled-readout, fig.cap="The rings show sample proportions from the 256 shots."}
+plot_counts(result, theme = "npj")
+```
+
+## Reuse and reverse a preparation
+
+Build the preparation once, then use it on wires 3 and 1 of a larger
+register. Rotate one partner through a full turn and track the correlations.
+After one full turn the state has a global phase of minus one. Its fidelity
+with the original preparation is still one.
+
+```{r controls, fig.cap="Pauli expectations across a local rotation."}
+pair <- quantum_circuit(2) |> gate_h(1) |> gate_cx(1, 2)
+prepared <- quantum_circuit(3) |> compose_circuit(pair, c(3, 1))
+rotated <- prepared
+for (i in 1:8) rotated <- gate_rx(rotated, 3, pi / 4)
+run <- simulate_quantum(rotated, record = TRUE)
+state_fidelity(run, simulate_quantum(prepared))
+plot_pauli(run, c("XX", "YY", "ZZ", "YZ", "ZY"), qubits = c(3, 1))
+restored <- rotated |> compose_circuit(inverse_circuit(pair), c(3, 1))
+state_data(simulate_quantum(restored), include_zero = FALSE)
+```
+
+Append measurements after composing or inverting circuits. For a
+single control, `gate_controlled()` accepts any two-by-two unitary.
+`gate_ccx()` implements a Toffoli gate with two controls, decomposed into
+five two-qubit gates. Each of the five appears in the recorded trajectory.
+
 ## Inspect states, counts, and trajectories
 
 Use `state_data()` instead of reconstructing labels or phases from the raw
-statevector. Its stable 0.1.x columns are:
+statevector. Its stable columns are:
 
 | Column | Meaning |
 |---|---|
@@ -128,10 +175,10 @@ trajectory[, c("step", "label", "basis", "probability")]
 trajectory_bloch(result, qubit = 1)
 ```
 
-## Stable data structures in qvivid 0.1.x
+## Stable data structures in qvivid 0.2.x
 
 A `qv_result` is a named list with class `qv_result`. The following named
-fields and their meanings are stable through the 0.1.x series:
+fields and their meanings are stable through the 0.2.x series:
 
 | Field | Meaning |
 |---|---|
@@ -157,7 +204,7 @@ columns are the seven `state_data()` columns followed by `step` and `label`.
 `trajectory_bloch()` returns stable `step`, `label`, `qubit`, `n_qubits`, `x`,
 `y`, `z`, `radius`, and `purity` columns.
 
-Minor 0.1.x releases may append named fields, columns, optional arguments, or
+Maintenance releases may append named fields, columns, optional arguments, or
 new exported functions. They will not remove or rename the fields and columns
 listed above, change their meaning, or reorder existing tabular columns. Code
 should select fields and columns by name rather than depend on list position.
@@ -230,11 +277,11 @@ unlink(animation$path)
 ## Compatibility and deprecation policy
 
 The exported functions, required arguments, S3 classes, and data structures
-documented above will remain compatible throughout qvivid 0.1.x. New optional
+documented above will remain compatible throughout qvivid 0.2.x. New optional
 arguments, functions, fields, and columns may be added. If an interface must
-be replaced, qvivid will issue a warning for at least one 0.1.x release and
+be replaced, qvivid will issue a warning for at least one 0.2.x release and
 keep the old interface available throughout the series. Removal can occur no
-earlier than 0.2.0. A serious correctness or security defect may require an
+earlier than 0.3.0. A serious correctness or security defect may require an
 earlier change; such changes will be recorded in `NEWS.md`.
 
 Unexported names (including names beginning with `.qv_`), exact timing values,

@@ -6,7 +6,7 @@
 save_quantum_plot(
   x,
   file,
-  view = c("auto", "state", "circuit", "execution", "bloch"),
+  view = c("auto", "state", "circuit", "execution", "bloch", "counts", "pauli"),
   size = c("double", "single"),
   width = NULL,
   height = NULL,
@@ -18,7 +18,9 @@ save_quantum_plot(
   qubit = 1L,
   main = NULL,
   subtitle = NULL,
-  overwrite = FALSE
+  overwrite = FALSE,
+  strings = NULL,
+  qubits = NULL
 )
 
 \method{print}{qv_export}(x, ...)
@@ -37,10 +39,13 @@ save_quantum_plot(
   \item{theme}{Nature-style, npj-inspired, colorblind, dark, light, or
   monochrome preset.}
   \item{step}{Recorded step for an execution view.}
-  \item{top}{Maximum basis states shown in state views.}
+  \item{top}{Maximum basis states in state views or individual outcomes in
+  the \code{"counts"} view. See \code{\link{plot_counts}}.}
   \item{qubit}{One-based qubit index for a Bloch view.}
   \item{main, subtitle}{Optional figure title and subtitle.}
   \item{overwrite}{Replace an existing destination.}
+  \item{strings, qubits}{For the \code{"pauli"} view, supply Pauli strings
+  and optionally the ordered qubit indices. See \code{\link{plot_pauli}}.}
   \item{...}{Additional print arguments reserved for future use.}
 }
 \value{A \code{qv_export} describing the created artifact.}

@@ -100,19 +100,22 @@ gate_rz <- function(circuit, qubit, theta) {
 #' @rdname standard-gates
 #' @export
 gate_cx <- function(circuit, control, target) {
-  .qv_add_gate(circuit, "CX", c(control, target), .qv_gate_matrix("CX"))
+  wires <- .qv_control_wires(circuit, control, target)
+  .qv_add_gate(circuit, "CX", wires, .qv_gate_matrix("CX"))
 }
 
 #' @rdname standard-gates
 #' @export
 gate_cz <- function(circuit, control, target) {
-  .qv_add_gate(circuit, "CZ", c(control, target), .qv_gate_matrix("CZ"))
+  wires <- .qv_control_wires(circuit, control, target)
+  .qv_add_gate(circuit, "CZ", wires, .qv_gate_matrix("CZ"))
 }
 
 #' @rdname standard-gates
 #' @export
 gate_swap <- function(circuit, qubit1, qubit2) {
-  .qv_add_gate(circuit, "SWAP", c(qubit1, qubit2), .qv_gate_matrix("SWAP"))
+  wires <- .qv_control_wires(circuit, qubit1, qubit2)
+  .qv_add_gate(circuit, "SWAP", wires, .qv_gate_matrix("SWAP"))
 }
 
 #' Add an arbitrary one- or two-qubit unitary gate

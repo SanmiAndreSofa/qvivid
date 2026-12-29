@@ -22,14 +22,14 @@ require Python.
   >
 </p>
 
-## Available today
+## In development for 0.2.0
 
-| Layer | Included in qvivid 0.1.x |
+| Layer | Included in this source tree |
 |---|---|
-| Circuits | H, X, Y, Z, S, T, Rx, Ry, Rz, CX, CZ, SWAP, terminal measurement mapping, and custom one- or two-qubit unitaries |
+| Circuits | H, X, Y, Z, S, T, Rx, Ry, Rz, CX, CZ, SWAP, Toffoli, controlled and custom unitaries, composition, inversion and terminal measurement mapping |
 | Simulation | Exact statevectors, readable reference backend, compiled C kernels, seeded shot sampling, and gate-by-gate recording |
-| Inspection | Tidy amplitudes, probabilities, phases, counts, trajectories, reduced Bloch vectors, radii, and purities |
-| Figures | Circuit, state, synchronized execution, Bloch-sphere, and Bloch-trajectory views |
+| Inspection | Amplitudes, phases, counts, marginals, Pauli moments, reduced density matrices, pure-state fidelity, entropy and Bloch vectors |
+| Figures | Circuit, state, synchronized execution, Bloch sphere, Bloch trajectory, exact versus sampled readout and Pauli heatmap |
 | Motion | State-evolution and Bloch-trajectory GIFs with fixed axes, camera, basis order, and typography |
 | Output | PDF, SVG, PNG, and TIFF; 89 mm and 183 mm journal-width presets; six visual themes |
 
@@ -41,9 +41,8 @@ Install the current CRAN release:
 install.packages("qvivid")
 ```
 
-Install the development version from GitHub with
-`remotes::install_github("SanmiAndreSofa/qvivid")`. GitHub installations build
-from source and compile C, so Windows source installs require the version of
+To try the features below before release, run `R CMD INSTALL .` from this
+0.2.0 checkout. Source installations compile C, so Windows users need the version of
 [Rtools](https://cran.r-project.org/bin/windows/Rtools/) compatible with your R
 installation. `ggplot2` optionally provides an alternative plotting engine.
 `gifski` is optional for the core package but required for GIF export.
@@ -77,6 +76,37 @@ plot_execution(result, step = 2, theme = "npj")
 The bar height is probability. Fill color is the complex phase
 `arg(ψ)`. Because the circuit was recorded, the circuit playhead and exact state
 come from the same execution step.
+
+## Inspect correlations and measurement outcomes (0.2.0)
+
+For the Bell pair above, each qubit looks random on its own. Measuring
+both in the same basis reveals correlations. The expectations of XX, YY
+and ZZ are +1, -1 and +1 respectively, and the entropy of either qubit is
+one bit. These calculations use the exact state, independent of shot count.
+
+```r
+pauli_stats(result, c("XX", "YY", "ZZ"))
+marginal_probabilities(result, 1)
+reduced_density(result, 1)
+entanglement_entropy(result, 1)
+measurement_data(result)
+plot_counts(result)
+plot_pauli(result, c("XX", "YY", "ZZ"))
+```
+
+The first Pauli symbol acts on the first selected qubit. The default order
+is the displayed basis order, from highest to lowest qubit. Use an explicit
+`qubits = c(1, 3)` for an ordered pair in a larger circuit.
+
+![Bell correlations across eight X rotations](docs/gallery/pauli.png)
+
+The readout view uses bars for exact probabilities and circles for the
+sampled frequencies. It accounts for classical-bit routing. When outcomes
+are grouped under **Other**, their total probability and count are retained.
+
+![Exact and sampled probabilities in a three-qubit circuit](docs/gallery/measurement.png)
+
+Recreate both larger examples with [tools/render-analysis.R](tools/render-analysis.R).
 
 ## Visualization gallery
 
@@ -219,16 +249,16 @@ visual geometry, notation, compact devices, and animation scaffold stability.
 
 ## API stability
 
-The public API documented for `qvivid` 0.1.x will remain compatible throughout
+The public API documented for `qvivid` 0.2.x will remain compatible throughout
 the series. This includes exported functions and their required arguments, S3
 classes, one-based/LSB basis semantics, and the documented circuit, result,
 count, state-data, and trajectory structures. Minor releases may add optional
 arguments, functions, fields, or columns, so downstream code should select
 named values rather than depend on list position.
 
-If an interface must be replaced, it will warn for at least one 0.1.x release
-and remain usable through the 0.1.x series; removal can occur no earlier than
-0.2.0. Serious correctness or security defects are the only exception and will
+If an interface must be replaced, it will warn for at least one 0.2.x release
+and remain usable through the 0.2.x series. Removal can occur no earlier than
+0.3.0. Serious correctness or security defects are the only exception and will
 be identified in `NEWS.md`. Unexported `.qv_*` names, exact timing values,
 warning wording, and pixel-level plot geometry are implementation details.
 See the Getting Started vignette for complete schema documentation.
@@ -240,7 +270,7 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Documentation
 
-- [Getting started and 0.1.x compatibility](vignettes/getting-started.Rmd)
+- [Getting started and 0.2.x compatibility](vignettes/getting-started.Rmd)
 - [Product vision](docs/PRODUCT_VISION.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Performance engineering](docs/PERFORMANCE.md)
@@ -285,11 +315,9 @@ is a compatibility alias for base graphics. Only an explicit
 
 ## Project status
 
-`qvivid` 0.1.3 is a maintenance release of the simulation and visualization
-workflow described above. Its release workflow checks Linux, macOS, Windows,
-R-devel, R 4.2, and dedicated AddressSanitizer and UndefinedBehaviorSanitizer
-environments. The documented 0.1.x API and data structures will remain
-compatible throughout the series. Noise models, additional simulation engines,
+`qvivid` 0.2.0 builds on 0.1.3 and retains schema version 1. The release
+workflow targets Linux, macOS, Windows, R-devel, R 4.2, AddressSanitizer and
+UndefinedBehaviorSanitizer. Noise models, additional simulation engines,
 and remote hardware support are planned. Bug reports, reproducible examples,
 visual test cases, and performance benchmarks are welcome.
 

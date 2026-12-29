@@ -50,3 +50,9 @@ test_that("custom gates are checked for unitarity", {
   )
   expect_s3_class(gate_unitary(circuit, diag(2), 1), "qv_circuit")
 })
+
+test_that("each two-qubit gate requires two scalar wires", {
+  for (gate in list(gate_cx, gate_cz, gate_swap)) {
+    expect_error(gate(quantum_circuit(2), NULL, 1:2), "single")
+  }
+})

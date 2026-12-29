@@ -10,7 +10,7 @@
 #' @param n_qubits Number of quantum bits. Qubits use one-based R indices.
 #' @param n_clbits Number of classical bits available for measurement.
 #' @param name Optional human-readable circuit name.
-#' @return A named list with class `qv_circuit`. Its stable 0.1.x fields are
+#' @return A named list with class `qv_circuit`. Its stable 0.2.x fields are
 #'   `name`, `n_qubits`, `n_clbits`, `operations`, and `schema_version`.
 #'   Operation records expose `type`, `name`, `label`, `qubits`, `clbits`,
 #'   `matrix`, and `parameters`; treat these fields as read-only.
@@ -28,7 +28,7 @@ quantum_circuit <- function(n_qubits, n_clbits = n_qubits, name = NULL) {
     list(
       name = name,
       n_qubits = n_qubits,
-      n_clbits = as.integer(n_clbits),
+      n_clbits = as.integer(round(n_clbits)),
       operations = list(),
       schema_version = 1L
     ),
@@ -36,15 +36,25 @@ quantum_circuit <- function(n_qubits, n_clbits = n_qubits, name = NULL) {
   )
 }
 
+.qv_control_wires <- function(circuit, ...) {
+  .qv_validate_circuit(circuit)
+  wires <- list(...)
+  if (!all(vapply(wires, .qv_is_whole_number, logical(1L)))) {
+    .qv_abort("Each wire must be a single whole-number qubit index.")
+  }
+  .qv_validate_qubits(unlist(wires, use.names = FALSE), circuit$n_qubits)
+}
+
+.qv_has_measurement <- function(circuit) {
+  # The constructors allow only one measurement, always at the end.
+  n <- length(circuit$operations)
+  n > 0L && identical(circuit$operations[[n]]$type, "measure")
+}
+
 .qv_assert_unitary_appendable <- function(circuit) {
-  measured <- vapply(
-    circuit$operations,
-    function(operation) identical(operation$type, "measure"),
-    logical(1)
-  )
-  if (any(measured)) {
+  if (.qv_has_measurement(circuit)) {
     .qv_abort(
-      "Unitary gates cannot be appended after measurement; qvivid 0.1.x supports terminal measurement only."
+      "Unitary gates cannot be appended after measurement."
     )
   }
 }
@@ -54,7 +64,7 @@ quantum_circuit <- function(n_qubits, n_clbits = n_qubits, name = NULL) {
   .qv_assert_unitary_appendable(circuit)
   qubits <- .qv_validate_qubits(qubits, circuit$n_qubits)
   if (length(qubits) > 2L) {
-    .qv_abort("qvivid 0.1.x supports one- and two-qubit unitary gates.")
+    .qv_abort("Only one- and two-qubit unitary matrices are supported.")
   }
   matrix <- .qv_validate_matrix(matrix, length(qubits))
   if (!is.character(label) || length(label) != 1L || is.na(label) || !nzchar(label)) {
@@ -87,7 +97,7 @@ quantum_circuit <- function(n_qubits, n_clbits = n_qubits, name = NULL) {
 #' @export
 measure <- function(circuit, qubits, clbits = qubits) {
   .qv_validate_circuit(circuit)
-  if (any(vapply(circuit$operations, function(x) identical(x$type, "measure"), logical(1)))) {
+  if (.qv_has_measurement(circuit)) {
     .qv_abort("This circuit already contains a measurement operation.")
   }
   qubits <- .qv_validate_qubits(qubits, circuit$n_qubits)

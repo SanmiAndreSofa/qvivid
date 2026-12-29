@@ -18,10 +18,12 @@ flowchart TD
 ## Circuit contract
 
 A `qv_circuit` stores operations as data. Gate constructors return a modified
-circuit and never mutate the global environment. qvivid 0.1.x supports:
+circuit and never mutate the global environment. qvivid 0.2.x supports:
 
 - one-based R qubit and classical-bit indices;
 - one- and two-qubit unitaries;
+- mapped composition, adjoints and controlled gates, with the Toffoli gate
+  decomposed into five two-qubit gates so each step can be inspected;
 - terminal measurement;
 - per-operation labels and parameters;
 - a schema version for format identification and compatibility checks.
@@ -34,7 +36,7 @@ convention in both qubit orders.
 ## Backend contract
 
 The public entry point is `simulate_quantum()`. Backends receive a validated
-circuit and initial state and return the same `qv_result` fields. qvivid 0.1.x
+circuit and initial state and return the same `qv_result` fields. qvivid 0.2.x
 has two implementations:
 
 - `native`: C kernels registered through R's `.Call` API, with no external
@@ -44,9 +46,11 @@ has two implementations:
 `backend = "auto"` selects native code in an installed package and falls back
 to the reference engine in source-only development sessions.
 
-The native one-qubit kernel updates amplitude pairs in place on a duplicated R
-vector. The two-qubit kernel updates amplitude quartets in the declared local
-basis. Both use `O(2^n)` time for a gate and `O(2^n)` state memory, without a
+For an unrecorded circuit, a single native call duplicates the input once
+and updates this private buffer in place. A recorded run keeps a separate
+state after each unitary. Both paths use the same pair and quartet kernels.
+Specializations test the matrix entries exactly, never the display label.
+Both use `O(2^n)` time for a gate and `O(2^n)` state memory, without a
 full operator matrix. Native routines are declared in `src/init.c`, registered
 with `R_registerRoutines()`, and loaded with dynamic symbol lookup disabled.
 
@@ -62,13 +66,27 @@ A `qv_result` contains:
 - an optional gate-by-gate trajectory;
 - a result schema version.
 
-The documented field names and meanings form the 0.1.x result contract for
+The documented field names and meanings form the 0.2.x result contract for
 both current backends.
+
+## Analysis and sampling
+
+Pauli words compile to bit masks for amplitude permutations and signs.
+The C implementation sums the real terms with compensation. The portable R
+implementation processes bounded blocks. Neither constructs a full operator.
+Reduced states contract a reshaped pure vector over the discarded axes.
+Entropy uses the smaller side of the bipartition to limit memory.
+
+The sampling path draws basis indices before routing them to classical bits
+and formatting only distinct outcomes. Exact readout instead marginalizes
+in destination order. Unused classical bits always read zero. Neither path
+allocates a table indexed by every possible classical register value.
 
 ## Visualization contract
 
-`state_data()`, `trajectory_data()`, `bloch_vector()`, and
-`trajectory_bloch()` are the boundary between numerical and visual code.
+`state_data()`, `trajectory_data()`, `bloch_vector()`,
+`trajectory_bloch()`, `measurement_data()` and `trajectory_pauli()` provide
+tabular data for visual code.
 Plots and animations do not reach into native memory or re-run a circuit. This
 keeps visual behavior deterministic and separates rendering from execution.
 
@@ -83,6 +101,6 @@ simulation backends consume that representation and return the same
 used by plots and animations.
 
 Custom one- and two-qubit matrices enter through the validated gate API. qvivid
-0.1.x does not expose public backend registration, transpilation, noise-model,
+0.2.x does not expose public backend registration, transpilation, noise-model,
 serialization, or remote-provider interfaces. Those capabilities are outside
 the current architecture contract.

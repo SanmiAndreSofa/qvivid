@@ -39,7 +39,7 @@ bloch_vector <- function(x, qubit = 1L) {
     z = sum(Mod(amplitude0)^2) - sum(Mod(amplitude1)^2)
   ))
   radius <- sqrt(sum(coordinates^2))
-  if (radius > 1 && radius < 1 + 1e-10) {
+  if (radius > 1 && radius <= 1 + .qv_state_tolerance) {
     radius <- 1
   }
   purity <- (1 + radius^2) / 2
